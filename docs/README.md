@@ -29,6 +29,7 @@
 - 🧭 **项目演进史**（`history.md`）— 把决策/日志/踩坑/审计按因果链串成一条历史：四个时代、四条螺旋线、教训清单与现状
   - [项目演进史（DataCardForge）](history.md) · [EN](history.en.md) ← **先读这篇再进各分册**
 - 📌 **决策记录**（`decisions/`）— 已经拍板、影响后续的方向性结论
+  - [T2（浏览器 WASM SIMD worker）不做：余量由后端 + 可见降级承担](decisions/2026-11-28-t2-wasm-not-doing.md) ← 🔒 **最新**：三层只兑现两层（T1 展示 / T3 原生后端），跨层夹具继续强制
   - [缺测记号按缺失读](decisions/2026-11-25-missing-value-markers.md) ← 🔒 **最新**：空、`nan`、`NA`、`N/A`、`ND`、`<LOD`、`<LOQ`、`-`、`—` 一律读成 `NaN`；`inf` 与真文本不动
   - [绘图卡阶段 1：隐藏后端分析节点 + 分类元数据](decisions/2026-11-25-chart-stage1-analysis.md) ← 🔒 **最新**：9 类图型内补齐 8 层；新数值计算留后端，文本 group 只作元数据，DCM2 不变
   - [并行波调度器：就绪队列 + 脚本进程泳道](decisions/2026-11-22-parallel-wave-scheduler.md) ← 🔒 **最新**：上游一完成即开算、不等无关慢卡；脚本子进程并发封顶四、排队可取消；客户端契约零改动

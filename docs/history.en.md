@@ -76,6 +76,7 @@ there must be no wall in the worst case.
 | 2026-11-15 | Python script card, stage 1: a card is a function, injection is name binding, outputs are declared first; clean-room runner, two-layer diagnostics, zero-special-case gate | decision/implementation | [decisions/2026-11-15-python-script-card](decisions/2026-11-15-python-script-card.md) |
 | 2026-11-16 | Every declared output becomes wireable (each `out:N` has its own slot); card creation moves to one right-click menu, charts into a submenu | implementation | `STATE.md` |
 | 2026-11-17 | Connection endpoints land on the port sub-cards: port first, facing card edge as fallback; the script card becomes three columns (inputs / code / outputs) | decision/implementation | [decisions/2026-11-17-port-anchored-connections](decisions/2026-11-17-port-anchored-connections.md) |
+| 2026-11-28 | T2 (browser WASM SIMD worker) explicitly not built: headroom is carried by the native backend plus a visible degradation path, and cross-layer fixtures stay mandatory; the roadmap no longer schedules three layers | decision | [decisions/2026-11-28-t2-wasm-not-doing](decisions/2026-11-28-t2-wasm-not-doing.md) |
 
 ---
 

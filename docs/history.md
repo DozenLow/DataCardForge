@@ -70,6 +70,7 @@
 | 2026-11-15 | Python 脚本卡阶段 1：卡是函数、注入是名字绑定、输出先声明；净室 runner、双层诊断、零特例门禁 | 决策/实现 | [decisions/2026-11-15-python-script-card](decisions/2026-11-15-python-script-card.md) |
 | 2026-11-16 | 每个声明输出可接线（`out:N` 各有一个槽位）；建卡统一走右键菜单，统计图收进二级菜单 | 实现 | `STATE.md` |
 | 2026-11-17 | 连线端点落端口子卡片：端口优先、缺端口回退朝向卡边；脚本卡改三栏（输入 / 代码 / 输出） | 决策/实现 | [decisions/2026-11-17-port-anchored-connections](decisions/2026-11-17-port-anchored-connections.md) |
+| 2026-11-28 | T2（浏览器 WASM SIMD worker）明确不做：余量由后端 + 可见降级承担，跨层夹具继续强制；路线图不再按三层排期 | 决策 | [decisions/2026-11-28-t2-wasm-not-doing](decisions/2026-11-28-t2-wasm-not-doing.md) |
 
 ---
 
