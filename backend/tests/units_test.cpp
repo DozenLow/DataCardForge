@@ -56,6 +56,25 @@ std::string joinCandidates(const std::vector<UnitCandidate>& candidates) {
   return out;
 }
 
+// The fixture spells the three states as words; compare the ENUM, not a rendered name. The
+// backend keeps no name renderer because no wire path carried a state name: the unit DTOs on
+// the wire are `warnings` {code,left,right,op} and `unitConversions`
+// {formula,pair,factor,from,to}. An unrecognised word is a fixture bug, not a pass.
+bool parseState(const std::string& name, UnitState* out) {
+  if (name == "recognized") *out = UnitState::Recognized;
+  else if (name == "ambiguous") *out = UnitState::Ambiguous;
+  else if (name == "unknown") *out = UnitState::Unknown;
+  else return false;
+  return true;
+}
+
+// Diagnostics only: the same three words, for a failure message.
+const char* stateLabel(UnitState s) {
+  return s == UnitState::Recognized ? "recognized"
+         : s == UnitState::Ambiguous ? "ambiguous"
+                                     : "unknown";
+}
+
 void runFixture(const std::string& path) {
   std::ifstream in(path);
   if (!in) {
@@ -81,8 +100,12 @@ void runFixture(const std::string& path) {
     const std::string label = "anno " + quote(annotation);
 
     const std::string wantState = entry["state"].asString();
-    check(unitStateName(r.state) == wantState,
-          label + ": state " + quote(unitStateName(r.state)) + ", want " + quote(wantState));
+    UnitState want = UnitState::Unknown;
+    // An unrecognised spelling is a fixture bug: fail here rather than silently comparing words.
+    check(parseState(wantState, &want),
+          label + ": fixture state " + quote(wantState) + " is not a known state");
+    check(r.state == want,
+          label + ": state " + quote(stateLabel(r.state)) + ", want " + quote(wantState));
 
     if (entry["unit"].isString()) {
       const std::string wantUnit = entry["unit"].asString();

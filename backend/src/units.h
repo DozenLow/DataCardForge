@@ -35,8 +35,6 @@ namespace dc {
 
 enum class UnitState { Recognized, Ambiguous, Unknown };
 
-const char* unitStateName(UnitState s);
-
 /** One reading of an ambiguous token. `dimension`/`factor` are empty for non-scalar units. */
 struct UnitCandidate {
   std::string unit;           // canonical display spelling, e.g. `mm`, `mM`, `°C`

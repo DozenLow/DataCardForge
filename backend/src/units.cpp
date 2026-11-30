@@ -502,18 +502,6 @@ std::vector<const Entry*> lookup(const std::string& token) {
 
 }  // namespace
 
-const char* unitStateName(UnitState s) {
-  switch (s) {
-    case UnitState::Recognized:
-      return "recognized";
-    case UnitState::Ambiguous:
-      return "ambiguous";
-    case UnitState::Unknown:
-      return "unknown";
-  }
-  return "unknown";
-}
-
 std::string normalizeUnitToken(const std::string& raw) {
   // units.ts normalizeToken: trim, then U+03BC → U+00B5.
   std::string out = trimAscii(raw);
