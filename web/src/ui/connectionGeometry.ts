@@ -37,24 +37,6 @@ export interface WireGeometry {
 
 export type WireDirection = 'in' | 'out';
 
-/**
- * Plane distance below which a layout change counts as *continuous* (a drag or a resize)
- * and is followed exactly instead of being tweened. A tween on every drag frame would add
- * rubber-band lag to a wire that is supposed to track the cursor.
- */
-export const JUMP_THRESHOLD = 24;
-
-/** Transition length for a layout jump (tile / cascade / project load / undo). */
-export const TWEEN_MS = 220;
-
-/**
- * Transition length used when the interpolation sweeps across a third card.
- *
- * The wire is invisible under a card (the mask erases it), so crossing one shows up as a
- * flicker at its edges. Covering that stretch quickly is the least noisy way through.
- */
-export const FAST_TWEEN_MS = 70;
-
 /** Dash pattern in *screen* px: red (output) draws long, blue (input) draws short. */
 export const DASH_OUT: readonly [number, number] = [10, 6];
 export const DASH_IN: readonly [number, number] = [4, 5];
@@ -71,10 +53,6 @@ function round(value: number): number {
 
 function mix(from: number, to: number, t: number): number {
   return from + (to - from) * t;
-}
-
-function lerpPoint(from: Point, to: Point, t: number): Point {
-  return { x: mix(from.x, to.x, t), y: mix(from.y, to.y, t) };
 }
 
 export function distance(a: Point, b: Point): number {
@@ -278,115 +256,10 @@ export function arrowPathAt(tip: Point, dir: Point, zoom: number): string {
   ].join(' ');
 }
 
-const LABEL_SAMPLES = 64;
-
-/**
- * Where the port label goes: the middle of the longest stretch that is outside every card.
- *
- * The geometric midpoint is no longer usable — with centre anchors it is often inside one
- * of the cards, and the mask would erase the text. Falls back to t = 0.5 when the wire is
- * completely covered (only possible when cards overlap almost exactly).
- */
-export function visibleLabelPoint(geometry: WireGeometry, rects: Rect[]): Point {
-  if (rects.length === 0) return cubicPoint(geometry, 0.5);
-
-  let bestStart = -1;
-  let bestEnd = -1;
-  let runStart = -1;
-
-  const closeRun = (end: number) => {
-    if (runStart < 0) return;
-    if (bestStart < 0 || end - runStart > bestEnd - bestStart) {
-      bestStart = runStart;
-      bestEnd = end;
-    }
-    runStart = -1;
-  };
-
-  for (let i = 1; i < LABEL_SAMPLES; i += 1) {
-    const point = cubicPoint(geometry, i / LABEL_SAMPLES);
-    const covered = rects.some((rect) => rectContains(rect, point));
-    if (covered) closeRun(i - 1);
-    else if (runStart < 0) runStart = i;
-  }
-  closeRun(LABEL_SAMPLES - 1);
-
-  if (bestStart < 0) return cubicPoint(geometry, 0.5);
-  return cubicPoint(geometry, (bestStart + bestEnd) / 2 / LABEL_SAMPLES);
-}
-
-export interface TweenPlan {
-  durationMs: number;
-  /** True when the transition was shortened because it sweeps across another card. */
-  fast: boolean;
-}
-
-/** Largest per-point displacement between two shapes. */
-export function geometryDistance(a: WireGeometry, b: WireGeometry): number {
-  return Math.max(
-    distance(a.from, b.from),
-    distance(a.to, b.to),
-    distance(a.c1, b.c1),
-    distance(a.c2, b.c2),
-  );
-}
-
-export function lerpGeometry(a: WireGeometry, b: WireGeometry, t: number): WireGeometry {
-  return {
-    from: lerpPoint(a.from, b.from, t),
-    to: lerpPoint(a.to, b.to, t),
-    c1: lerpPoint(a.c1, b.c1, t),
-    c2: lerpPoint(a.c2, b.c2, t),
-  };
-}
-
-const PLAN_SHAPES = 9;
-const PLAN_SAMPLES = 12;
-
-/**
- * How a layout jump should be animated.
- *
- * `obstacles` are the rectangles of every card that is *neither* endpoint: the two cards
- * the wire belongs to are supposed to be crossed (that is where the endpoints are).
- */
-export function tweenPlan(
-  previous: WireGeometry,
-  next: WireGeometry,
-  obstacles: Rect[],
-): TweenPlan {
-  if (geometryDistance(previous, next) < JUMP_THRESHOLD) {
-    return { durationMs: 0, fast: false };
-  }
-  if (obstacles.length === 0) return { durationMs: TWEEN_MS, fast: false };
-
-  for (let shape = 1; shape < PLAN_SHAPES; shape += 1) {
-    const geometry = lerpGeometry(previous, next, shape / PLAN_SHAPES);
-    for (let i = 0; i <= PLAN_SAMPLES; i += 1) {
-      const point = cubicPoint(geometry, i / PLAN_SAMPLES);
-      if (obstacles.some((rect) => rectContains(rect, point))) {
-        return { durationMs: FAST_TWEEN_MS, fast: true };
-      }
-    }
-  }
-  return { durationMs: TWEEN_MS, fast: false };
-}
-
 /** Ease-out cubic: fast at the start, settles into the target. */
 export function easeOutCubic(t: number): number {
   const clamped = Math.min(1, Math.max(0, t));
   return 1 - Math.pow(1 - clamped, 3);
-}
-
-/** One animation frame of a transition; returns the shape to draw now. */
-export function advanceTween(
-  from: WireGeometry,
-  to: WireGeometry,
-  elapsedMs: number,
-  durationMs: number,
-): WireGeometry {
-  if (durationMs <= 0) return to;
-  const progress = easeOutCubic(elapsedMs / durationMs);
-  return lerpGeometry(from, to, progress);
 }
 
 /**
@@ -687,6 +560,9 @@ export function routeArrowTip(route: RouteGeometry, rect: Rect): ArrowPlacement 
   const last = route.segments[route.segments.length - 1];
   return last ? arrowTip(last, rect) : null;
 }
+
+/** Samples per route segment when hunting for the stretch a label can sit in. */
+const LABEL_SAMPLES = 64;
 
 /** Where the label goes on a route: middle of the longest stretch outside every card. */
 export function routeLabelPoint(route: RouteGeometry, rects: Rect[]): Point {

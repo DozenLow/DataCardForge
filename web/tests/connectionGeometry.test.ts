@@ -1,31 +1,28 @@
 /**
  * Connection geometry — the pure half of the connection layer.
  *
- * Since 2026-10-29 a wire runs from one card **centre** to the other, is a single cubic
- * Bézier, and is animated when the layout *jumps*. These tests pin the three things that
- * can silently regress:
+ * Since 2026-10-29 a committed wire is a **route** (a chain of cubics that detours around
+ * cards) while the wire being dragged is still a single cubic. These tests pin the things
+ * that can silently regress:
  *
  *   - the blend between the horizontal and vertical control-point solutions (a
  *     discontinuity here is the "wire snaps when you drag across the diagonal" bug),
  *   - the arrow having to park on the target card's frame, because the mask erases
  *     everything inside it,
- *   - the transition shortening when it would sweep across a third card.
+ *   - a route staying clear of the cards it does not belong to, and a label landing on a
+ *     stretch that no card covers.
  */
 import { describe, expect, it } from 'vitest';
 
 import {
   DASH_IN,
   DASH_OUT,
-  FAST_TWEEN_MS,
-  TWEEN_MS,
-  advanceTween,
   arrowPathAt,
   arrowTip,
   cubicPoint,
   dashArray,
   dashCycle,
   dashDuration,
-  geometryDistance,
   pathData,
   rectContains,
   routeArrowTip,
@@ -38,8 +35,6 @@ import {
   polylinePathData,
   routePathData,
   sampleRoute,
-  tweenPlan,
-  visibleLabelPoint,
   wireGeometry,
 } from '../src/ui/connectionGeometry.ts';
 import type { Rect } from '../src/ui/cardMetrics.ts';
@@ -174,59 +169,6 @@ describe('arrow placement', () => {
     expect(arrowPathAt({ x: 100, y: 50 }, { x: 1, y: 0 }, 2)).toBe(
       'M 100 50 L 96 52 L 96 48 Z',
     );
-  });
-});
-
-describe('label placement', () => {
-  it('uses the middle of the longest stretch that no card covers', () => {
-    const geometry = wireGeometry({ x: 100, y: 100 }, { x: 500, y: 100 });
-    // The two end cards cover the wire only as far as their own frames, so the visible
-    // stretches are x in (200,250) and (350,400) once a third card sits in the middle.
-    const left: Rect = { left: 0, top: 50, width: 200, height: 100 };
-    const right: Rect = { left: 400, top: 50, width: 200, height: 100 };
-    const third: Rect = { left: 250, top: 20, width: 100, height: 160 };
-    const point = visibleLabelPoint(geometry, [left, right, third]);
-    // Two 50px gaps remain; the label must sit in one of them, never on a card face.
-    expect(rectContains(third, point)).toBe(false);
-    expect(point.x > 200 && point.x < 250).toBe(true);
-  });
-
-  it('falls back to the midpoint when every card covers the wire', () => {
-    const geometry = wireGeometry({ x: 100, y: 100 }, { x: 500, y: 100 });
-    const everything: Rect = { left: 0, top: 0, width: 1000, height: 1000 };
-    expect(visibleLabelPoint(geometry, [everything])).toEqual({ x: 300, y: 100 });
-  });
-});
-
-describe('layout-jump transitions', () => {
-  const start = wireGeometry({ x: 100, y: 100 }, { x: 500, y: 100 });
-
-  it('follows a small move exactly (a drag is not an animation)', () => {
-    const nudged = wireGeometry({ x: 105, y: 100 }, { x: 500, y: 100 });
-    expect(tweenPlan(start, nudged, [])).toEqual({ durationMs: 0, fast: false });
-  });
-
-  it('animates a jump when no third card is in the way', () => {
-    const moved = wireGeometry({ x: 100, y: 400 }, { x: 500, y: 400 });
-    expect(tweenPlan(start, moved, [])).toEqual({ durationMs: TWEEN_MS, fast: false });
-  });
-
-  it('shortens the transition when it sweeps across a third card', () => {
-    const moved = wireGeometry({ x: 100, y: 400 }, { x: 500, y: 400 });
-    const between: Rect = { left: 100, top: 200, width: 200, height: 100 };
-    expect(tweenPlan(start, moved, [between])).toEqual({
-      durationMs: FAST_TWEEN_MS,
-      fast: true,
-    });
-  });
-
-  it('eases from the old shape to the new one and lands exactly', () => {
-    const moved = wireGeometry({ x: 100, y: 400 }, { x: 500, y: 400 });
-    expect(advanceTween(start, moved, 0, TWEEN_MS)).toEqual(start);
-    expect(advanceTween(start, moved, TWEEN_MS + 50, TWEEN_MS)).toEqual(moved);
-    const middle = advanceTween(start, moved, TWEEN_MS / 2, TWEEN_MS);
-    expect(geometryDistance(start, middle)).toBeGreaterThan(0);
-    expect(geometryDistance(start, middle)).toBeLessThan(geometryDistance(start, moved));
   });
 });
 
