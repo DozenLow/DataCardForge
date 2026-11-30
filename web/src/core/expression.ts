@@ -1,13 +1,20 @@
 /**
- * Column expression engine.
+ * Column expression engine — T1 reference implementation.
  *
- * ⚠️ **已退出生产路径，仅作 xlayer 差分基准。** Under the backend-owned model
- * (docs/decisions/2026-10-17-backend-owns-compute.md) the parse / compile / evaluate of
- * formulas all live in the C++ backend; the browser ships formula *text* only. Nothing on a
- * production code path imports this file any more — it is kept solely as the reference
- * implementation the cross-layer fixtures (`tests/fixtures/xlayer/*.json`) diff the C++
- * engine against, and will be retired once that differential coverage is complete.
- * Do NOT wire it back into UI or store compute.
+ * ⚠️ **The evaluator is retired; the parser is still reached in production.**
+ * Under the backend-owned model (docs/decisions/2026-10-17-backend-owns-compute.md) the
+ * parse / compile / evaluate of formulas live in the C++ backend, which is authoritative;
+ * the browser ships formula *text* only. Nothing on a production code path evaluates a
+ * number here. But `parseExpression` itself IS on a production path —
+ * `ui/workspaceStore.ts:44` → `core/unitInheritance.ts:26,176` parses a formula to decide
+ * what unit it INHERITS. That classifier inspects the tree's shape and never evaluates a
+ * value, which is why `evaluate` is built lazily (see `CompiledExpression`) and this path
+ * pays for tokenizing and parsing only.
+ *
+ * What is left here is the reference implementation the cross-layer fixtures
+ * (`tests/fixtures/xlayer/*.json`) diff the C++ engine against — the differential oracle,
+ * retired once that coverage is complete. Do NOT wire it back into UI or store compute,
+ * and do not route unit inheritance through the evaluator.
  *
  * Evaluates formulas like `(A - B) / C`, `MOV(A, 5)`, `IF(A > 0, A, 0)` against a
  * column-oriented matrix. Every operation is vectorised over the full column length,
@@ -20,8 +27,9 @@
  *     used as variable names. The resolver maps them to column indices at parse time.
  *   - **NaN propagation.** Any operation on NaN produces NaN (IEEE 754 default), which
  *     the UI already renders as `—`. No special handling needed.
- *   - **Pure functions.** `compile()` returns an evaluator closure; calling it with a
- *     matrix produces a `number[]` result. No side effects, no DOM, fully testable.
+ *   - **Pure functions.** `compile()` returns a compiled expression whose `evaluate`
+ *     closure is built on first access; calling it with a matrix produces a `number[]`
+ *     result. No side effects, no DOM, fully testable.
  */
 
 // ── Token types ────────────────────────────────────────────────────────
@@ -911,23 +919,29 @@ export interface CompiledExpression {
   /** Column names referenced by the expression. */
   references: string[];
   /**
-   * The parsed tree the evaluator was built from (read-only).
+   * The parsed tree (read-only). Always populated — parsing is the surviving half.
    *
-   * Exposed for structural consumers — the units L2a inheritance classifier reads it to
-   * decide whether an expression PRESERVES its source column's unit. Nothing evaluates
-   * through this field, so publishing it changes no result.
+   * Exposed for structural consumers: the units L2a inheritance classifier reads it to
+   * decide whether an expression PRESERVES its source column's unit. That classifier never
+   * evaluates, so it needs only `ast` and never touches `evaluate` below.
    */
   ast: ASTNode;
-  /** Evaluate against column data arrays. */
+  /**
+   * Evaluate against column data arrays.
+   *
+   * Backed by a getter: the closure tree is built from `ast` on first access and cached,
+   * so a caller that only reads `.ast` never pays for it. Reading `evaluate` is otherwise
+   * indistinguishable from the previously eager field — same signature, same results.
+   */
   evaluate: Evaluator;
 }
 
 /**
- * Compile an expression string into an evaluator.
+ * Compile an expression string into its AST, plus a lazily built evaluator.
  *
  * @param expression - The formula, e.g. `(A - B) / C` or `MOV(Pos.1, 5)`.
  * @param columnNames - Ordered list of available column names (used for name→index mapping).
- * @returns A compiled expression that can be evaluated against column data.
+ * @returns A compiled expression: `ast` always, `evaluate` on first access.
  */
 /**
  * One input port's slice of the flat column list — mirrors `AliasRange` in
@@ -1017,21 +1031,34 @@ export function compile(
   }
   collectRefs(ast);
 
+  // The evaluator is the retired half of this file. Every production caller reaches
+  // `compile()` only as a way to get `.ast` (`parseExpression` → `unitInheritance`), so an
+  // eagerly built closure — ~300 lines of allocation — was constructed and discarded on
+  // each unit-inheritance call. Memoize it behind a getter: built at most once, on first
+  // access, and never at all for structural consumers.
+  let evaluator: Evaluator | null = null;
   return {
     source: expression,
     references,
     ast,
-    evaluate: compileAST(ast),
+    get evaluate(): Evaluator {
+      if (evaluator === null) {
+        evaluator = compileAST(ast);
+      }
+      return evaluator;
+    },
   };
 }
 
 /**
- * Parse an expression into its AST, without compiling an evaluator.
+ * Parse an expression into its AST, without building an evaluator.
  *
- * Same tokenizer, same parser, same name→index mapping as `compile()`, so the tree is the
- * one the engine would run; only the closure is skipped. Purely structural — callers such as
- * `unitInheritance` read it to decide what a formula PRESERVES, and must never treat this as
- * a way to compute. Any parse error is the ordinary `ExpressionError`.
+ * Same tokenizer, same parser, same name→index mapping as `compile()` — it literally is
+ * `compile().ast`. That is cheap because `CompiledExpression.evaluate` is a lazy getter:
+ * the closure tree is never constructed on this path, so the call costs tokenizing plus
+ * parsing and nothing else. Purely structural — callers such as `unitInheritance` read it
+ * to decide what a formula PRESERVES, and must never treat this as a way to compute. Any
+ * parse error is the ordinary `ExpressionError`.
  */
 export function parseExpression(
   expression: string,
