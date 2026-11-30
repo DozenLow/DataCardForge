@@ -102,11 +102,6 @@ class ParseWorkerClient {
 
 export const client = new ParseWorkerClient();
 
-/** True when parses will run off the main thread — used by tests and diagnostics. */
-export function workerParsingAvailable(): boolean {
-  return typeof Worker !== 'undefined';
-}
-
 export function disposeParseWorker(): void {
   client.terminate();
 }

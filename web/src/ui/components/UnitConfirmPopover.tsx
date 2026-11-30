@@ -22,7 +22,7 @@ export interface UnitAffectedColumn {
   label: string;
 }
 
-export interface UnitConfirmPopoverProps {
+interface UnitConfirmPopoverProps {
   /** Viewport anchor (the chip's top-left/bottom-left corner). */
   x: number;
   y: number;

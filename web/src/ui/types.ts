@@ -32,10 +32,10 @@ import type {
 import type { ChartTypeId } from '../charts/chartTypes.ts';
 import type { UnitConversionDto, UnitWarningDto } from '../backend/client.ts';
 
-export type CardKind = 'matrix' | 'chart' | 'formula';
+type CardKind = 'matrix' | 'chart' | 'formula';
 
 /** A card can be dragged, resized, stacked and closed. */
-export interface CardBounds {
+interface CardBounds {
   x: number;
   y: number;
   width: number;
@@ -53,7 +53,7 @@ export interface PortConnection {
     | { type: 'cell'; cardId: number; matrixId: number; column: number; row?: number };
 }
 
-export interface CardBase extends CardBounds {
+interface CardBase extends CardBounds {
   id: number;
   kind: CardKind;
   title: string;
@@ -109,11 +109,6 @@ export interface MatrixCardModel extends CardBase {
 }
 
 /** Identifies one plotted column. */
-export interface SourceRef {
-  matrixId: number;
-  columnIndex: number;
-}
-
 export interface ChartCardModel extends CardBase {
   kind: 'chart';
   /**
@@ -230,7 +225,7 @@ export interface FormulaColumn {
  * silently re-labelling columns. It is deliberately explicit — a heuristic "did the shape
  * change?" check would fire on every legitimate re-point.
  */
-export interface ColumnContract {
+interface ColumnContract {
   outputId: string;
   columns: number;
 }
@@ -254,7 +249,7 @@ export interface ColumnContract {
  */
 export type UnitPolicy = 'strict' | 'auto' | 'free';
 
-export interface FunctionParams {
+interface FunctionParams {
   /** Present for expression-shaped signatures (one expression per output column). */
   formulas?: FormulaColumn[];
   /** Present once the user has named an output column. */
@@ -266,11 +261,6 @@ export interface FunctionParams {
    */
   unitPolicy?: UnitPolicy;
   [key: string]: unknown;
-}
-
-/** Parameters of `builtin:expression-columns` — the signature that requires formulas. */
-export interface ExpressionColumnsParams extends FunctionParams {
-  formulas: FormulaColumn[];
 }
 
 /** Published signature id of the Python script card. Frozen like every signature id. */
@@ -291,7 +281,7 @@ export const PYTHON_SIGNATURE = 'builtin:python';
  *   - `outputs` holds the DECLARED VARIABLE NAMES in output-ordinal order. The edge
  *     identity (`out:N`) lives on `outputs[]`, so renaming never breaks a dependent.
  */
-export interface PythonScriptParams extends FunctionParams {
+interface PythonScriptParams extends FunctionParams {
   /** The user's Python source, verbatim: the runner wraps nothing around it (§二). */
   script: string;
   /** Injected variable name per bound input port, in `inputs[]` order. */
@@ -362,7 +352,7 @@ export interface FunctionCardModel extends CardBase {
 }
 
 /** Row budget of a function card's display cache (see `FunctionCardModel.result`). */
-export interface ResultDisplay {
+interface ResultDisplay {
   /** Rows of the stored result matrix (authoritative, server-side). */
   totalRows: number;
   /** Rows currently mirrored in the browser cache. */
@@ -401,18 +391,8 @@ export function isScriptCard(
   return card.kind === 'formula' && card.signatureId === PYTHON_SIGNATURE;
 }
 
-/**
- * Does this card read from any matrix owned by `cardId`?
- *
- * Reads `inputs` only — the one place dependencies live. Used by close protection and by
- * the chart-refresh path, so neither needs kind-specific knowledge.
- */
-export function dependsOnCard(card: CardModel, cardId: number): boolean {
-  return card.inputs.some((input) => input.target.cardId === cardId);
-}
-
 /** Persisted card snapshot (no matrix payload — that travels in `MatrixSnapshot`). */
-export type CardSnapshot = CardModel;
+type CardSnapshot = CardModel;
 
 /** Serialisable form of `MatrixData`, used by the workspace save file. */
 export interface MatrixSnapshot {
@@ -439,7 +419,7 @@ export interface MatrixSnapshot {
 //     fact about the save file; the UI reports the mismatch and leaves the value alone.
 
 /** One pinned wheel: what it is, the build it was fetched for, and its byte identity. */
-export interface WorkspaceEnvPackage {
+interface WorkspaceEnvPackage {
   name: string;
   version: string;
   /** Wheel platform tag of the pinned build (informational, never matched at runtime). */
@@ -494,14 +474,14 @@ export function workspaceEnvPackageVersion(env: WorkspaceEnv, name: string): str
  * because `packages[]` was reordered; the signature makes the mismatch flag mean "different
  * toolchain", not "different serialisation".
  */
-export function workspaceEnvSignature(env: WorkspaceEnv): string {
+function workspaceEnvSignature(env: WorkspaceEnv): string {
   const packages = env.packages
     .map((pkg) => `${pkg.name}@${pkg.version}:${pkg.platform}#${pkg.sha256}`)
     .sort();
   return `python ${env.python} | ${packages.join(', ')}`;
 }
 
-export function workspaceEnvEquals(a: WorkspaceEnv, b: WorkspaceEnv): boolean {
+function workspaceEnvEquals(a: WorkspaceEnv, b: WorkspaceEnv): boolean {
   return workspaceEnvSignature(a) === workspaceEnvSignature(b);
 }
 

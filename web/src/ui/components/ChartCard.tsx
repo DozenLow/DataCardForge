@@ -24,7 +24,7 @@ import { invalidateLayout } from '../cardMetrics.ts';
 import { formatBytes } from '../i18n.ts';
 import { useTranslator, useWorkspace } from '../workspaceStore.ts';
 import { useGlobalSettings } from '../useGlobalSettings.ts';
-import { isChartCard, isMatrixCard, type ChartCardModel } from '../types.ts';
+import { isMatrixCard, type ChartCardModel } from '../types.ts';
 import {
   CHART_TYPE_ORDER,
   EXPORT_FORMATS,
@@ -2116,11 +2116,6 @@ function exportBaseName(card: ChartCardModel): string {
     .replace(/^_+|_+$/g, '')
     .slice(0, 80);
   return `datacardforge-${safe || 'chart'}`;
-}
-
-/** Re-exported so tests and the matrix card can share one definition of "drawable". */
-export function chartIsDrawable(card: ChartCardModel): boolean {
-  return isChartCard(card) && isDrawable(card.config);
 }
 
 /** Unused import guard: `applySmoothing` is re-exported for tests that exercise it here. */

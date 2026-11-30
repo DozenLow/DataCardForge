@@ -28,7 +28,7 @@ import {
 import { useTranslator, useWorkspace } from '../workspaceStore.ts';
 import { Popup } from './Popup.tsx';
 
-export interface ContextMenuProps {
+interface ContextMenuProps {
   /** Viewport coordinates of the menu's top-left corner (before `Popup` clamps them). */
   x: number;
   y: number;
@@ -48,7 +48,7 @@ export function ContextMenu({ x, y, title, onDismiss, children }: ContextMenuPro
   );
 }
 
-export interface ContextMenuItemProps {
+interface ContextMenuItemProps {
   children: ReactNode;
   onClick: () => void;
   disabled?: boolean;
@@ -76,7 +76,7 @@ export function ContextMenuItem({
   );
 }
 
-export interface ContextMenuSubProps {
+interface ContextMenuSubProps {
   /** The first-level row's text; a chevron is appended by the component. */
   label: string;
   title?: string;
@@ -147,7 +147,7 @@ export function ContextMenuSub({ label, title, children }: ContextMenuSubProps):
   );
 }
 
-export interface ChartTypeItemsProps {
+interface ChartTypeItemsProps {
   /** Columns left from the anchor column (rightwards) — what a chart may read. */
   remaining: number;
   /** The anchor column's display name; only used in the "created" toast. */

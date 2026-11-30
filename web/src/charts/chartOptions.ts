@@ -137,16 +137,11 @@ function finite(values: readonly number[]): number[] {
  * hand-rendered types: a violin plots *density* on y while its data values live on x,
  * so without an explicit range the density curve is scaled against the data extent.
  */
-export interface AxisBounds {
+interface AxisBounds {
   yMin?: number;
   yMax?: number;
   xMin?: number;
   xMax?: number;
-}
-
-export interface BuiltChart {
-  series: SeriesOption[];
-  bounds: AxisBounds;
 }
 
 /** Ids of the `dataZoom` components the option installs, in draw order. */

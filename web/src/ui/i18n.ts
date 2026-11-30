@@ -68,9 +68,6 @@ const dictionaries = {
     'trust.unavailable': '无法写入信任记录：仅本次会话有效',
     'trust.backendUnavailable': '信任服务不可用：脚本不会被自动执行，确认后才能手动运行',
     'trust.revoke': '撤销本工作区信任',
-    'trust.locked': '此脚本来自未信任的工作区',
-    'trust.lockedHint': '确认前不会运行（自动运行也不会）',
-    'trust.trustScript': '信任此脚本',
     'status.loaded': '已加载 {name}（{rows} 行 × {cols} 列）',
     'status.loadedMany': '已加载 {count} 个文件',
     'status.fileReplaced':
@@ -309,8 +306,6 @@ const dictionaries = {
     'chart.capWidth': '误差帽宽',
     'chart.columns': '数据列',
     'chart.columnDock': '选择绘制列',
-    'chart.columnDockToggle': '列',
-    'chart.columnDockCollapse': '收起列面板',
     'chart.columnDockEmpty': '还没有可用的数据表，先打开一个数据文件',
     'chart.columnDockRequired': '「{type}」至少需要 {n} 列',
     'chart.columnDockOrder': '配对图型按勾选顺序两两配对',
@@ -320,7 +315,6 @@ const dictionaries = {
     'chart.columnDockReady': '已有可绘制的数据列',
     'chart.columnDockMissing': '还缺少这类型需要的列',
     'chart.xAxisPort': 'X 轴来源（再次点击取消，回到行号）',
-    'chart.removeColumn': '移除该列',
     'chart.export': '导出',
     'chart.exportSvg': '导出 SVG（矢量）',
     'chart.exportPdf': '导出 PDF',
@@ -334,7 +328,6 @@ const dictionaries = {
     'dialog.openWorkspaceFailed': '无法打开工作区文件',
 
     'card.formula': '公式 — {name}',
-    'formula.hint': '可用列：',
     'formula.namePlaceholder': '列名',
     'formula.exprPlaceholder': '表达式，如 (A - AVG(A)) / STD(A)',
     'formula.addColumn': '添加公式列',
@@ -392,7 +385,6 @@ const dictionaries = {
     'formula.showAllTip': '拉取全部 {total} 行到本地显示（结果一直在后端）',
     'formula.resultTruncated': '已达到本地显示上限 {n} 行（完整结果仍在后端）',
     'formula.staleUpstream': '上游卡片失败 — 本卡结果已失效',
-    'formula.signature': '签名：{id}',
 
     // 重指向确认（切文件后的一次显式图编辑）
 
@@ -487,8 +479,6 @@ const dictionaries = {
     'unit.warn.convertedTitle': '已自动换算（自动换算档）',
     // 跨量纲的一对：这一档也绝不换算，仍按原样计算并如实说出。
     'unit.warn.autoMismatch': '「{left}」{op}「{right}」：两侧单位不在同一量纲，未换算，按原样计算',
-    // 同量纲的一对：说清楚换算方向（右换算到左的单位）。
-    'unit.warn.autoConverted': '「{left}」{op}「{right}」：同量纲，{right} 已换算为 {left} 的单位',
     'unit.warn.autoNote': '源表未被改写：结果是派生出的新表，换算只作用于本卡的输出列。',
     // 「单位」设置对话框（顶部菜单）：全局默认档 + 歧义 token 的预确认 + 本工作区手动常量。
     'menu.units': '单位',
@@ -535,7 +525,6 @@ const dictionaries = {
     'convert.notConvertibleTip': '「{unit}」不是标量单位（温度/对数/经验标度），v1 只显示标签、不做换算',
     'convert.needSource': '先在数据卡确认单位',
     'convert.needSourceTip': '该列单位待确认（「{token}」）或没有单位 — 回到数据卡点击表头单位确认后再换算',
-    'convert.confirmedSource': '已确认：{unit}',
     'convert.convert': '换算',
     'convert.reconvert': '重新换算',
     'convert.converting': '换算中…',
@@ -548,13 +537,9 @@ const dictionaries = {
     'convert.export': '导出 CSV',
     'convert.noSource': '输入表还没有数据',
     'convert.rowHeader': 'No.{n}',
-    'convert.noUnitColumn': '无单位',
-    'convert.unitAmbiguousShort': '待确认',
     'convert.ambiguous': '待确认「{token}」',
     'convert.unknown': '无单位',
-    'convert.error.upstreamPending': '上游表尚未上传到后端，稍后再换算',
     'convert.error.unitMismatch': '「{name}」量纲不同：「{from}」不能换算为「{to}」',
-    'convert.error.name': '列',
 
     // 帮助（公式 / 函数说明）：菜单项、卡片上的「?」与悬停提示共用同一份文案。
     // 签名（Pos.1、SUM(c)…）是代码，保持字面量；这里只有散文，因此两个语言都齐。
@@ -701,9 +686,6 @@ const dictionaries = {
     'trust.backendUnavailable':
       'Trust service unavailable: scripts will not run automatically; confirm before running',
     'trust.revoke': 'Revoke this workspace’s trust',
-    'trust.locked': 'This script came from an untrusted workspace',
-    'trust.lockedHint': 'It runs only after you confirm (never automatically)',
-    'trust.trustScript': 'Trust this script',
     'status.loaded': 'Loaded {name} ({rows} rows × {cols} cols)',
     'status.loadedMany': 'Loaded {count} files',
     'status.fileReplaced':
@@ -940,8 +922,6 @@ const dictionaries = {
     'chart.capWidth': 'Cap width',
     'chart.columns': 'Columns',
     'chart.columnDock': 'Columns to plot',
-    'chart.columnDockToggle': 'Columns',
-    'chart.columnDockCollapse': 'Collapse the column panel',
     'chart.columnDockEmpty': 'No tables yet — open a data file first',
     'chart.columnDockRequired': '"{type}" needs at least {n} columns',
     'chart.columnDockOrder': 'Paired chart types pair the columns in selection order',
@@ -951,7 +931,6 @@ const dictionaries = {
     'chart.columnDockReady': 'The chart has the columns it draws',
     'chart.columnDockMissing': 'This chart type still needs more columns',
     'chart.xAxisPort': 'X-axis source (click again to go back to the row index)',
-    'chart.removeColumn': 'Remove this column',
     'chart.export': 'Export',
     'chart.exportSvg': 'Export SVG (vector)',
     'chart.exportPdf': 'Export PDF',
@@ -965,7 +944,6 @@ const dictionaries = {
     'dialog.openWorkspaceFailed': 'Cannot open the workspace file',
 
     'card.formula': 'Formula — {name}',
-    'formula.hint': 'Available columns: ',
     'formula.namePlaceholder': 'Column name',
     'formula.exprPlaceholder': 'Expression, e.g. (A - AVG(A)) / STD(A)',
     'formula.addColumn': 'Add formula column',
@@ -1024,8 +1002,6 @@ const dictionaries = {
     'formula.showAllTip': 'Fetch all {total} rows into the browser (the result always stays on the backend)',
     'formula.resultTruncated': 'Stopped at the local display limit of {n} rows (the full result stays on the backend)',
     'formula.staleUpstream': 'Upstream card failed — this result is invalidated',
-    'formula.signature': 'signature: {id}',
-
     // Re-point confirmation (one explicit graph edit after a file switch)
 
     // Output column rename + column-count contract
@@ -1125,9 +1101,6 @@ const dictionaries = {
     // A cross-dimension pair: this tier never converts it either — computed as-is and said so.
     'unit.warn.autoMismatch':
       '"{left}" {op} "{right}": the two sides are in different dimensions, so nothing was converted and the numbers are computed as-is',
-    // A same-dimension pair: name the direction (the right operand took the left one's unit).
-    'unit.warn.autoConverted':
-      '"{left}" {op} "{right}": same dimension, so {right} was converted to {left}\'s unit',
     'unit.warn.autoNote':
       'The source table was not rewritten: the result is a derived table, and the conversion only affects this card\'s output column.',
     // The 「单位」 settings dialog (top bar): global default tier, pre-confirmations and this
@@ -1179,7 +1152,6 @@ const dictionaries = {
     'convert.needSource': 'Confirm the unit on the data card first',
     'convert.needSourceTip':
       "This column's unit is unconfirmed (\"{token}\") or absent — confirm it on the data card header, then convert",
-    'convert.confirmedSource': 'Confirmed: {unit}',
     'convert.convert': 'Convert',
     'convert.reconvert': 'Convert again',
     'convert.converting': 'Converting…',
@@ -1192,15 +1164,10 @@ const dictionaries = {
     'convert.export': 'Export CSV',
     'convert.noSource': 'The input table has no data yet',
     'convert.rowHeader': 'No.{n}',
-    'convert.noUnitColumn': 'no unit',
-    'convert.unitAmbiguousShort': 'unconfirmed',
     'convert.ambiguous': 'unconfirmed "{token}"',
     'convert.unknown': 'no unit',
-    'convert.error.upstreamPending':
-      'The upstream table is not uploaded to the backend yet — try again shortly',
     'convert.error.unitMismatch':
       'Column "{name}" has a different dimension: "{from}" cannot convert to "{to}"',
-    'convert.error.name': 'Column',
 
     // Help (formula / function reference): the menu entries, the card's "?" and the hover
     // tooltips all read these same strings.
@@ -1294,7 +1261,7 @@ const dictionaries = {
 
 export type MessageKey = keyof (typeof dictionaries)['zh'];
 
-export type TranslateFn = (key: MessageKey, params?: Record<string, string | number>) => string;
+type TranslateFn = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** Build a `t()` bound to one locale. Unknown keys fall back to the key itself. */
 export function createTranslator(locale: Locale): TranslateFn {

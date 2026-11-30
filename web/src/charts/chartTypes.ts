@@ -42,7 +42,7 @@ export type ChartTypeId =
   | 'errorBar';
 
 /** How a chart consumes the columns attached to it. */
-export type ColumnArity =
+type ColumnArity =
   /** Exactly one column (line, histogram, …). Extra columns are ignored. */
   | 'single'
   /** One position column per group (boxplot, violin, error bar). */
@@ -52,7 +52,7 @@ export type ColumnArity =
   /** All attached columns at once (heatmap / correlation matrix). */
   | 'matrix';
 
-export interface ChartTypeDef {
+interface ChartTypeDef {
   id: ChartTypeId;
   /** Label key in the i18n dictionary. */
   labelKey: MessageKey;
@@ -223,7 +223,7 @@ export function minimumColumns(id: ChartTypeId): number {
 }
 
 /** Which export formats this app offers, and whether each is vector. */
-export interface ExportFormat {
+interface ExportFormat {
   id: 'svg' | 'png' | 'pdf';
   labelKey: MessageKey;
   extension: string;
@@ -257,9 +257,3 @@ export const EXPORT_FORMATS: ExportFormat[] = [
     vector: false,
   },
 ];
-
-export function exportFormat(id: ExportFormat['id']): ExportFormat {
-  const found = EXPORT_FORMATS.find((format) => format.id === id);
-  if (!found) throw new Error(`Unknown export format: ${id}`);
-  return found;
-}

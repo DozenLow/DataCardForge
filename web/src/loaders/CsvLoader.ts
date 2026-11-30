@@ -9,7 +9,7 @@
 import { MatrixData } from '../core/MatrixData.ts';
 import { decodeText, gridToMatrix, type FileLoader } from '../core/FileLoader.ts';
 
-export type Delimiter = ',' | ';' | '\t' | '|';
+type Delimiter = ',' | ';' | '\t' | '|';
 
 /**
  * Pick the delimiter by counting candidates outside quotes on the first lines and

@@ -11,7 +11,7 @@
 import type { TrustPersistenceName } from '../backend/client.ts';
 
 /** `unknown` = the backend has not answered yet (treat as untrusted until it does). */
-export type TrustPersistence = TrustPersistenceName | 'unknown';
+type TrustPersistence = TrustPersistenceName | 'unknown';
 
 export interface WorkspaceTrust {
   /** SHA-256 of the opened workspace file's bytes; null = this workspace has no file. */

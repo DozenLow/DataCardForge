@@ -20,7 +20,7 @@
  */
 
 /** A cycle path, outermost node first: `a -> b -> a`. */
-export type CyclePath = number[];
+type CyclePath = number[];
 
 /** One dependency edge: the card pair plus the port ids recorded on the dependent side. */
 export interface DependencyEdge {

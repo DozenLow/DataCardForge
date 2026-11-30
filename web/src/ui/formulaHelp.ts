@@ -19,11 +19,8 @@ import type { MessageKey } from './i18n.ts';
 /** The four sections of the help dialog; also used by the store to scroll to one. */
 export type HelpSection = 'syntax' | 'functions' | 'examples' | 'errors';
 
-/** Display order of the sections, top to bottom. */
-export const HELP_SECTIONS: HelpSection[] = ['syntax', 'functions', 'examples', 'errors'];
-
 /** One function row: engine name, display signature, localised one-liner. */
-export interface HelpFunctionItem {
+interface HelpFunctionItem {
   /** Engine identifier, exactly as `FUNCTIONS` spells it (the sanity test compares keys). */
   name: string;
   /** Code, not prose: identical in every locale, so it is literal rather than translated. */
@@ -31,7 +28,7 @@ export interface HelpFunctionItem {
   descriptionKey: MessageKey;
 }
 
-export interface HelpFunctionGroup {
+interface HelpFunctionGroup {
   titleKey: MessageKey;
   items: HelpFunctionItem[];
 }
@@ -130,7 +127,7 @@ export const ADVANCED_HELP_FUNCTION_GROUPS: HelpFunctionGroup[] = [
 ];
 
 /** One row of the "how do I name a column" table. */
-export interface HelpSyntaxRow {
+interface HelpSyntaxRow {
   /** The literal form(s), kept as code in both locales. */
   form: string;
   descriptionKey: MessageKey;
@@ -150,7 +147,7 @@ export const HELP_SYNTAX_ROWS: HelpSyntaxRow[] = [
 ];
 
 /** One example expression with the intent it demonstrates. */
-export interface HelpExample {
+interface HelpExample {
   code: string;
   descriptionKey: MessageKey;
 }
@@ -166,7 +163,7 @@ export const HELP_EXAMPLES: HelpExample[] = [
 ];
 
 /** One error code and what the user should do about it. */
-export interface HelpErrorRow {
+interface HelpErrorRow {
   /** The backend's structured code, shown verbatim so it matches the card's message. */
   code: string;
   descriptionKey: MessageKey;
@@ -188,8 +185,3 @@ export const HELP_ERROR_ROWS: HelpErrorRow[] = [
   { code: 'expectedClose / expectedCloseAfterArgs', descriptionKey: 'help.error.expectedClose' },
   { code: 'columnContractViolation', descriptionKey: 'help.error.columnContractViolation' },
 ];
-
-/** Every documented engine function name, flat — what the catalogue test diffs. */
-export const HELP_FUNCTION_NAMES: string[] = HELP_FUNCTION_GROUPS.flatMap((group) =>
-  group.items.map((item) => item.name),
-);

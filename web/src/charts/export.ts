@@ -13,14 +13,12 @@
  *
  * All three end in a browser download so the file lands in the user's downloads folder.
  */
-import type { ECharts } from 'echarts';
-
 import { pngToPdf } from './pdf.ts';
 import { downloadBlob } from '../ui/fileActions.ts';
 
 export type ExportType = 'svg' | 'png' | 'pdf';
 
-export interface ExportOptions {
+interface ExportOptions {
   /** File name without extension. */
   name: string;
   /** Pixel multiplier for raster formats. */
@@ -160,7 +158,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-export interface ExportResult {
+interface ExportResult {
   type: ExportType;
   fileName: string;
   bytes: number;
@@ -207,16 +205,4 @@ export async function exportChart(
   const fileName = `${options.name}.pdf`;
   downloadBlob(fileName, pdfBlob);
   return { type, fileName, bytes: pdfBlob.size, vector: false };
-}
-
-/**
- * Fallback raster path using ECharts' own exporter, used only when the container has no
- * live `<svg>` (i.e. a canvas-rendered chart), so a canvas chart can still export.
- */
-export function echartsRasterDataUrl(
-  chart: ECharts,
-  pixelRatio: number,
-  background: string,
-): string {
-  return chart.getDataURL({ type: 'png', pixelRatio, backgroundColor: background });
 }

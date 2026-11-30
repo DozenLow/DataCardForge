@@ -64,7 +64,7 @@ export const UNIT_PRESERVING_FUNCTIONS: ReadonlySet<string> = new Set([
  * spelling the formula used (for messages/titles). `unit` is the source column's canonical
  * unit as resolved by the ordinary chain.
  */
-export interface InheritedUnit {
+interface InheritedUnit {
   readonly column: number;
   readonly name: string;
   readonly unit: string;
@@ -198,12 +198,3 @@ export function inferInheritedUnit(
  * never travels into a snapshot — so a stale derivation can never masquerade as an assertion.
  */
 export type InheritedUnits = Readonly<Record<string, Readonly<Record<number, string>>>>;
-
-/** True when `index` of `signature` inherited its unit (and can therefore be labelled 继承). */
-export function inheritedUnitAt(
-  inherited: InheritedUnits | undefined,
-  signature: string,
-  index: number,
-): string | undefined {
-  return inherited?.[signature]?.[index];
-}

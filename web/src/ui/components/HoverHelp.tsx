@@ -22,7 +22,7 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 /** How long the pointer must rest on the anchor before the tooltip appears (≈1 s). */
-export const HOVER_HELP_DELAY_MS = 1000;
+const HOVER_HELP_DELAY_MS = 1000;
 
 /** Distance between the pointer and the tooltip box, in px. */
 const OFFSET = 14;
@@ -37,19 +37,19 @@ const MARGIN = 8;
  * handler types differ only in `currentTarget`; a minimal `{clientX, clientY}` parameter
  * type is assignable to all of them, so one hook serves every element.
  */
-export interface HoverPoint {
+interface HoverPoint {
   clientX: number;
   clientY: number;
 }
 
-export interface HoverHelpAnchorProps {
+interface HoverHelpAnchorProps {
   onMouseEnter: (event: HoverPoint) => void;
   onMouseMove: (event: HoverPoint) => void;
   onMouseLeave: () => void;
   onMouseDown: () => void;
 }
 
-export interface HoverHelpApi {
+interface HoverHelpApi {
   /** Spread onto the element that explains itself (a wrapper would change its layout). */
   anchorProps: HoverHelpAnchorProps;
   /** Render this next to the anchor; it is a portal, so the DOM position is irrelevant. */
@@ -175,7 +175,7 @@ export function useHoverHelp(text: string | null | undefined): HoverHelpApi {
   };
 }
 
-export interface HoverHelpProps {
+interface HoverHelpProps {
   text: string | null | undefined;
   /** Extra class for the wrapper span (usually none — it must stay layout-neutral). */
   className?: string;

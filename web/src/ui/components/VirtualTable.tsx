@@ -48,7 +48,7 @@ export interface ColumnUnitChip {
   provenance?: string;
 }
 
-export interface VirtualTableProps {
+interface VirtualTableProps {
   matrix: MatrixData;
   readOnly: boolean;
   /** Row-number label builder, e.g. `No.12`. */

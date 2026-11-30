@@ -26,14 +26,14 @@ export interface ChartSource {
 
 export type ChartAnnotationAxis = 'x' | 'y';
 
-export interface ChartReferenceLine {
+interface ChartReferenceLine {
   id: string;
   axis: ChartAnnotationAxis;
   value: number;
   label: string;
 }
 
-export interface ChartAcceptedRange {
+interface ChartAcceptedRange {
   id: string;
   axis: ChartAnnotationAxis;
   lower: number;
@@ -56,14 +56,14 @@ export interface ChartPanel {
   factorCode?: number;
 }
 
-export interface ChartComposition {
+interface ChartComposition {
   columns: 1 | 2;
   shareXTicks: boolean;
   shareXRange: boolean;
   panels: ChartPanel[];
 }
 
-export type ChartFitModel = 'linear' | '4pl' | 'exponential' | 'power';
+type ChartFitModel = 'linear' | '4pl' | 'exponential' | 'power';
 
 export interface ChartAnalysisOptions {
   model: ChartFitModel;
@@ -91,7 +91,7 @@ export interface ChartAnalysisOutput {
   qqResidual: number[];
 }
 
-export interface ChartFilterOptions {
+interface ChartFilterOptions {
   mode: 'lowpass' | 'detrend';
   cutoffHz: number;
   order: number;
@@ -199,7 +199,7 @@ export function defaultChartConfig(type: ChartTypeId, sources: ChartSource[]): C
 }
 
 /** Value combining one source with the row index, ready for charting. */
-export interface XYPoint {
+interface XYPoint {
   x: number;
   y: number;
 }
@@ -209,7 +209,7 @@ export interface XYPoint {
  * line/bar/boxplot/violin/error-bar charts, matching the original Qt behaviour.
  * When `xSource` is provided, its values are used as X instead of the row index.
  */
-export function withRowIndex(source: ChartSource, xSource?: ChartSource | null): XYPoint[] {
+function withRowIndex(source: ChartSource, xSource?: ChartSource | null): XYPoint[] {
   const points: XYPoint[] = [];
   const len = Math.min(source.raw.length, xSource?.raw.length ?? source.raw.length);
   for (let i = 0; i < len; ++i) {

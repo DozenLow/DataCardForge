@@ -25,7 +25,7 @@ import type { PortConnection, CardModel } from './types.ts';
 import type { DependencyEdge } from '../core/DependencyGraph.ts';
 
 /** One end of a wire, after every fallback has been applied. */
-export interface ResolvedEnd {
+interface ResolvedEnd {
   point: Point;
   side: AnchorSide;
   /** Port ids whose rendered anchors were averaged. Empty when the card-edge fallback ran. */
@@ -34,7 +34,7 @@ export interface ResolvedEnd {
   viaPort: boolean;
 }
 
-export interface EdgeAnchors {
+interface EdgeAnchors {
   from: ResolvedEnd;
   to: ResolvedEnd;
 }

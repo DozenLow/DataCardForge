@@ -42,7 +42,7 @@ export function pickFiles(multiple: boolean, accept = FILE_ACCEPT): Promise<File
   });
 }
 
-export interface LoadedFile {
+interface LoadedFile {
   name: string;
   matrix: MatrixData;
   /** Metadata of the file this was parsed from — see `MatrixEntry`. */
@@ -58,15 +58,11 @@ export interface FileIdentity {
   lastModified: number;
 }
 
-export function identityOf(file: File): FileIdentity {
+function identityOf(file: File): FileIdentity {
   return { size: file.size, lastModified: file.lastModified };
 }
 
-export function identityKey(identity: FileIdentity): string {
-  return `${identity.size}:${identity.lastModified}`;
-}
-
-export interface LoadFailure {
+interface LoadFailure {
   name: string;
   error: string;
 }
@@ -176,7 +172,7 @@ export function downloadText(
  * see docs/decisions/2026-10-26-card-schema-v2.md). Writing is always v2, so a saved file
  * only ever needs one migration pass in a user's lifetime.
  */
-export interface LoadedWorkspace {
+interface LoadedWorkspace {
   snapshot: WorkspaceSnapshot;
   /** SHA-256 of the exact bytes parsed — the key the trust record is stored under. */
   hash: string;

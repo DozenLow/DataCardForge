@@ -126,7 +126,7 @@ function Row({ label, shortcut, disabled, onClick }: RowProps): ReactElement {
 
 // ── the menu ──────────────────────────────────────────────────────────────────────────
 
-export interface EditingMenuProps {
+interface EditingMenuProps {
   /** Viewport coordinates of the pointer that opened the menu (clamped by `Popup`). */
   x: number;
   y: number;
@@ -252,7 +252,7 @@ export function EditingMenu({ x, y, surface, locale, onDismiss }: EditingMenuPro
 
 // ── the host ──────────────────────────────────────────────────────────────────────────
 
-export interface EditingMenuHostProps {
+interface EditingMenuHostProps {
   /**
    * Active UI language, passed in instead of read from the store: `App` already subscribes to
    * the locale, and keeping the host store-free means it can be mounted (and tested) without a

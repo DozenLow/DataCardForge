@@ -11,7 +11,7 @@ import { useTranslator, useWorkspace } from '../workspaceStore.ts';
 import type { Locale } from '../i18n.ts';
 import { UnitSettingsDialog } from './UnitSettingsDialog.tsx';
 
-export interface MenuActions {
+interface MenuActions {
   onNewTable: () => void;
   onOpenWorkspace: () => void;
   onSaveWorkspace: () => void;

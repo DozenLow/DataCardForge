@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 
-export interface PopupProps {
+interface PopupProps {
   /** Viewport coordinates of the popup's top-left corner (before clamping). */
   x: number;
   y: number;

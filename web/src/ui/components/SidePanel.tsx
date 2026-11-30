@@ -14,7 +14,7 @@
  */
 import type { ReactNode } from 'react';
 
-export interface SidePanelProps {
+interface SidePanelProps {
   side: 'left' | 'right';
   open: boolean;
   onToggle: (open: boolean) => void;

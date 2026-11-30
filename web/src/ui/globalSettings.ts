@@ -34,7 +34,7 @@ export const UNIT_POLICIES: readonly UnitPolicy[] = ['strict', 'auto', 'free'];
 
 export const DEFAULT_UNIT_POLICY: UnitPolicy = 'strict';
 
-export interface GlobalSettings {
+interface GlobalSettings {
   /**
    * Conflict policy when a column's derived unit disagrees with an expectation.
    *

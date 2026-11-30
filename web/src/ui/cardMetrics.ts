@@ -197,7 +197,7 @@ export function allCardRects(): Map<number, Rect> {
 }
 
 /** One rendered port row, measured in plane coordinates. */
-export interface MeasuredPortRow {
+interface MeasuredPortRow {
   cardId: number;
   portId: string;
   rect: Rect;
@@ -368,11 +368,6 @@ export function cardAnchor(id: number, side: AnchorSide = 'top'): Anchor | null 
     case 'right':
       return { x: rect.left + rect.width, y: rect.top + rect.height / 2, side };
   }
-}
-
-/** Anchor at the top-centre of a card — the card-level fallback this layer used to use. */
-export function cardTopAnchor(id: number): Anchor | null {
-  return cardAnchor(id, 'top');
 }
 
 /** Reset everything — used when the whole workspace is replaced. */

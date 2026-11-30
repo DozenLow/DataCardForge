@@ -110,7 +110,7 @@ export const WIRE_DRAG_THRESHOLD = 4;
  *                  its inputs belong to the signature, not to the user's wiring.
  *   - `data`     — a data card publishes data; it never consumes it.
  */
-export type InputSurface = 'inputs' | 'chart' | 'signature' | 'data';
+type InputSurface = 'inputs' | 'chart' | 'signature' | 'data';
 
 /** One declared input port of a target card. */
 export interface DropPort {
@@ -132,7 +132,7 @@ export interface DropCard {
 }
 
 /** One rendered `[data-port-id]` element, in plane coordinates (see `measuredPortRows`). */
-export interface DropPortRow {
+interface DropPortRow {
   readonly cardId: number;
   readonly portId: string;
   readonly rect: Rect;
@@ -163,7 +163,7 @@ export type DropReason = 'self' | 'cycle' | 'chart' | 'signature' | 'data' | 'no
  * exactly like `SourcePicker`/`ScriptCard` own theirs), so this struct never carries prose and
  * the renderer never re-derives a name.
  */
-export interface DropLabel {
+interface DropLabel {
   readonly action: 'add' | 'replace' | 'noop' | 'refuse' | 'cancel';
   /** `replace` / `noop`: the variable of the port being re-bound (`A`). */
   readonly port: string | null;
@@ -390,10 +390,10 @@ export function resolveDrop(point: Point, scene: DropScene): DropPlan {
 // §2  The pointer arbiter (§七)
 // ─────────────────────────────────────────────────────────────────────────────────────
 
-export type WirePhase = 'idle' | 'candidate' | 'wiring';
+type WirePhase = 'idle' | 'candidate' | 'wiring';
 
 /** Why a live gesture was thrown away. The store is never written on a cancel. */
-export type WireCancelReason = 'escape' | 'pointercancel' | 'blur' | 'lostCapture';
+type WireCancelReason = 'escape' | 'pointercancel' | 'blur' | 'lostCapture';
 
 /**
  * A release that landed on a card whose source publishes several matrices (§十二 ruling 4A).
@@ -443,7 +443,7 @@ export const IDLE_WIRE_STATE: WireState = {
  * `commit` / `reject` / `click` are the *effects* a decision has: the arbiter decides, the
  * caller performs. Everything else is bookkeeping.
  */
-export interface WireArbiterDeps {
+interface WireArbiterDeps {
   /** Viewport → plane conversion (measurement in the app, identity in a test). */
   toPlane(client: ClientPoint): Point;
   /** The drop matrix at a plane point (see `resolveDrop`). */
@@ -670,7 +670,7 @@ export function useWireState(): WireState {
 }
 
 /** How a card should paint itself while a wire hovers it. */
-export type WireHighlight = 'accept' | 'refuse';
+type WireHighlight = 'accept' | 'refuse';
 
 /**
  * Whether `cardId` is the card a live wire would land on, and how that drop would go.
@@ -683,7 +683,7 @@ export function useWireHighlight(cardId: number): WireHighlight | null {
 }
 
 /** The snapshot `useWireHighlight` compares — primitive, and stable between unrelated moves. */
-export function wireHighlightFor(cardId: number): WireHighlight | null {
+function wireHighlightFor(cardId: number): WireHighlight | null {
   const { phase, plan } = publishedWireState;
   if (phase !== 'wiring' || !plan) return null;
   if (plan.targetCardId !== cardId) return null;

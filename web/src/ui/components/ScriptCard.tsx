@@ -346,7 +346,7 @@ function fill(template: string, params: Record<string, string | number>): string
 }
 
 /** Human sentence for one name problem, naming the conflicting declaration. */
-export function describeScriptNameProblem(
+function describeScriptNameProblem(
   problem: ScriptNameProblem,
   labels: ScriptLabels,
 ): string {
@@ -374,7 +374,7 @@ export function describeScriptNameProblem(
 // ── traceback ────────────────────────────────────────────────────────────────────────
 
 /** One line of a traceback, plus the script line it points at when it names one. */
-export interface TracebackLine {
+interface TracebackLine {
   text: string;
   /** 1-based script line, from `File "<脚本卡>", line 7`; `null` for prose lines. */
   line: number | null;
@@ -431,7 +431,7 @@ export interface ScriptDiagnostic {
 }
 
 /** A completed authoritative check, remembered together with the text it judged. */
-export interface CompletedScriptCheck {
+interface CompletedScriptCheck {
   text: string;
   result: ScriptCheckResult;
 }
@@ -771,7 +771,7 @@ function DebugPanel({ run, labels, onJumpToLine }: DebugPanelProps) {
 
 // ── the card ────────────────────────────────────────────────────────────────────────
 
-export interface ScriptCardProps {
+interface ScriptCardProps {
   card: FunctionCardModel;
   active: boolean;
   closeBlocked: boolean;

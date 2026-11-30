@@ -14,7 +14,7 @@
  *   - No fonts, no text objects, no compression beyond what the raster already has.
  */
 
-export interface PdfImageOptions {
+interface PdfImageOptions {
   /** Page width in PDF points (1 pt = 1/72 in). Defaults to A4 landscape width. */
   pageWidth?: number;
   pageHeight?: number;

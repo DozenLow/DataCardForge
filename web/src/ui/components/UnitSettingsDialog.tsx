@@ -65,7 +65,7 @@ const UNIT_OPTIONS: readonly UnitOption[] = (() => {
 
 const DIMENSIONS: readonly string[] = UNIT_OPTIONS.map((entry) => entry.dimension);
 
-export interface UnitSettingsDialogProps {
+interface UnitSettingsDialogProps {
   open: boolean;
   onClose: () => void;
 }

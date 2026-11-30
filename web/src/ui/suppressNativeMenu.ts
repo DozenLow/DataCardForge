@@ -88,7 +88,7 @@ function menuPosition(event: Event, target: EventTarget | null): { x: number; y:
  * `stopPropagation` must not be added here — the four React `onContextMenu` handlers live
  * downstream of this listener and depend on the event continuing to bubble.
  */
-export function suppressNativeContextMenu(event: Event): void {
+function suppressNativeContextMenu(event: Event): void {
   // The ruling is unconditional: the browser's menu never appears, for any target.
   event.preventDefault();
 

@@ -51,7 +51,7 @@ export function stdDev(values: readonly number[]): number {
 }
 
 /** Standard error of the mean, `s / sqrt(n)`. */
-export function standardError(values: readonly number[]): number {
+function standardError(values: readonly number[]): number {
   const data = finite(values);
   if (data.length < 2) return 0;
   return stdDev(data) / Math.sqrt(data.length);
@@ -97,7 +97,7 @@ export function median(values: readonly number[]): number {
 }
 
 /** The five-number summary plus mean, i.e. everything a box plot needs. */
-export interface FiveNumberSummary {
+interface FiveNumberSummary {
   min: number;
   q1: number;
   median: number;
@@ -141,7 +141,7 @@ export function outliers(values: readonly number[], k = 1.5): number[] {
   return finite(values).filter((value) => value < low || value > high);
 }
 
-export interface HistogramBin {
+interface HistogramBin {
   /** Inclusive lower edge. */
   x0: number;
   /** Exclusive upper edge (inclusive for the final bin). */
@@ -196,7 +196,7 @@ export function histogram(values: readonly number[], binCount?: number): Histogr
   return { bins, binWidth, total: data.length };
 }
 
-export interface KdePoint {
+interface KdePoint {
   x: number;
   /** Probability density estimate. */
   y: number;
@@ -247,7 +247,7 @@ export function kernelDensity(
 }
 
 /** How the points of a fitted line are reported. */
-export interface RegressionFit {
+interface RegressionFit {
   slope: number;
   intercept: number;
   /** Coefficient of determination. */

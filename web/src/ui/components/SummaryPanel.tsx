@@ -38,7 +38,7 @@ import {
 } from '../workspaceStore.ts';
 
 /** The four visible states (+ `error`), derived from the backend's node status. */
-export type SummaryView = 'notRequested' | 'computing' | 'stale' | 'done' | 'error';
+type SummaryView = 'notRequested' | 'computing' | 'stale' | 'done' | 'error';
 
 /**
  * Map one panel entry onto the four visible states.
@@ -47,7 +47,7 @@ export type SummaryView = 'notRequested' | 'computing' | 'stale' | 'done' | 'err
  * `dirty` + `notRequested` — the lazy signature is born uncomputed (decision §四), so the
  * panel must not pretend it has data just because no node was ever created.
  */
-export function summaryViewOf(entry: SummaryPanelEntry | undefined): SummaryView {
+function summaryViewOf(entry: SummaryPanelEntry | undefined): SummaryView {
   if (!entry || entry.status === 'idle') return 'notRequested';
   if (entry.status === 'computing') return 'computing';
   if (entry.status === 'done') return 'done';

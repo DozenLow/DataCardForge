@@ -27,7 +27,7 @@ import {
 } from '../core/units.ts';
 
 /** One column, as the comparison needs it: its display label plus its resolution state. */
-export interface DriftedColumn {
+interface DriftedColumn {
   /** The column's full display annotation — what the user reads in the header. */
   name: string;
   /** What the unit was / is, or `''` when the resolver said nothing (`unknown`). */

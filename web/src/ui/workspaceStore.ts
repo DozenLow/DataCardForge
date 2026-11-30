@@ -67,7 +67,6 @@ import {
   isScriptCard,
   scriptParams,
   workspaceEnvIsPinned,
-  workspaceEnvPackageVersion,
   type CardModel,
   type ChartAnalysisRun,
   type ChartFilterRun,
@@ -133,7 +132,7 @@ export function hasBackendCapability(state: BackendStatus, capability: string): 
  * Compute-backend availability. Unreachable is a VISIBLE state with a reason —
  * the UI renders a banner from this; nothing ever falls back to local compute silently.
  */
-export interface BackendStatus {
+interface BackendStatus {
   state: 'unknown' | 'online' | 'offline' | 'mismatch';
   build?: string;
   protocol?: number;
@@ -167,10 +166,10 @@ export const SUMMARY_STATS = [
   'sem',
 ] as const;
 
-export type SummaryStatId = (typeof SUMMARY_STATS)[number];
+type SummaryStatId = (typeof SUMMARY_STATS)[number];
 
 /** The signature behind the 摘要 panel. Published id — frozen, like every signature id. */
-export const SUMMARY_SIGNATURE = 'builtin:summary';
+const SUMMARY_SIGNATURE = 'builtin:summary';
 
 /**
  * One entry of `params.targets` on a unit-conversion card.
@@ -197,7 +196,7 @@ export interface UnitConvertTarget {
  * observations of one compute on this machine — restoring them would present a stale run as
  * the current one. Same rule as the 摘要 panel's entry and the script card's run state.
  */
-export interface UnitConvertRunState {
+interface UnitConvertRunState {
   status: 'idle' | 'running' | 'done' | 'error';
   /** Structured error identity from the backend (i18n renders it; never server prose). */
   code: string | null;
@@ -395,7 +394,7 @@ function revealView(
   };
 }
 
-export interface Toast {
+interface Toast {
   id: number;
   kind: 'info' | 'error';
   message: string;
@@ -462,19 +461,6 @@ export function unitResolutionContext(
 // here, so the generic layer (DependencyGraph, rebuildDependencies, close protection,
 // bindings, migrate, cardMetrics, connectionGeometry) stays signature-blind (decision §十).
 
-/**
- * Environment stamp of the PINNED runtime.
- *
- * DERIVED from `PINNED_WORKSPACE_ENV` (types.ts) so the pinned toolchain exists exactly once
- * in the repo — the numbers come from `scripts/fetch-python-runtime.sh`. It is the fallback
- * for "this workspace carries no stamp of its own"; a loaded workspace's own block wins
- * (`workspaceEnv` below), because it describes the machine the file was saved on.
- */
-export const PYTHON_RUNTIME_STAMP = {
-  python: PINNED_WORKSPACE_ENV.python,
-  numpy: workspaceEnvPackageVersion(PINNED_WORKSPACE_ENV, 'numpy'),
-} as const;
-
 /** Rows of each output the panel shows without opening the table. */
 export const SCRIPT_PREVIEW_ROWS = 5;
 
@@ -525,10 +511,10 @@ export function emptyScriptRun(): ScriptRunState {
 }
 
 /** Which side of the card a variable name is declared on (they share one namespace). */
-export type ScriptNamePanel = 'port' | 'output';
+type ScriptNamePanel = 'port' | 'output';
 
 /** Outcome of a script rename: the card either changed, or said exactly why it did not. */
-export type ScriptRenameResult =
+type ScriptRenameResult =
   | { ok: true; warning: ScriptNameProblem | null; replaced: number }
   | { ok: false; error: ScriptNameProblem };
 
@@ -539,7 +525,7 @@ export type ScriptRenameResult =
  * actionable, "无法删除" is not. Both refusals are the store's existing protection
  * vocabulary (`blockCard` blink included), not a second mechanism.
  */
-export type ScriptOutputRemoval =
+type ScriptOutputRemoval =
   | { ok: true }
   | { ok: false; code: 'bound'; readers: number[] }
   | { ok: false; code: 'displayOutput' }
@@ -728,12 +714,12 @@ function nextOrdinalId(prefix: string, ids: readonly string[]): string {
 }
 
 /** Next output identity of a script card (`out:N`). */
-export function nextOutputId(outputs: readonly OutputBinding[]): string {
+function nextOutputId(outputs: readonly OutputBinding[]): string {
   return nextOrdinalId('out', outputs.map((output) => output.outputId));
 }
 
 /** Next input port identity of a script card (`in:N`). */
-export function nextInputPortId(inputs: readonly PortConnection[]): string {
+function nextInputPortId(inputs: readonly PortConnection[]): string {
   return nextOrdinalId('in', inputs.map((input) => input.portId));
 }
 
@@ -1250,7 +1236,7 @@ function resumeAutoRuns(): void {
  * unable to advance. A COMPUTE error is deliberately NOT one of these — a syntax mistake in
  * one card must not freeze the workspace; it stays a red card with a diagnostics panel.
  */
-export type BlockerKind =
+type BlockerKind =
   | 'envMismatch'
   | 'runtimeMissing'
   | 'backendOffline'
@@ -7406,10 +7392,6 @@ export function useTranslator() {
   return { t, locale };
 }
 
-export function useCard(id: number): CardModel | undefined {
-  return useWorkspace((s) => s.cards.find((c) => c.id === id));
-}
-
 /**
  * Should the environment-mismatch banner be on screen?
  *
@@ -7422,11 +7404,6 @@ export function useEnvMismatch(): boolean {
   const acknowledged = useWorkspace((s) => s.envMismatchAcknowledged);
   return !acknowledged && !workspaceEnvIsPinned(env);
 }
-
-export function useMatrix(matrixId: number): MatrixData | undefined {
-  return useWorkspace((s) => s.matrices.get(matrixId));
-}
-
 
 /**
  * The blocking conditions implied by the current state.

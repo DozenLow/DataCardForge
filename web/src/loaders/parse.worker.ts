@@ -20,7 +20,7 @@ import { extensionOf } from '../core/FileLoader.ts';
 import { createLoader } from './FileLoaderFactory.ts';
 import type { ColumnPayload, ParseRequest, ParseResponse } from './parseTypes.ts';
 
-export function matrixToPayload(matrix: MatrixData): ColumnPayload[] {
+function matrixToPayload(matrix: MatrixData): ColumnPayload[] {
   return matrix.columns().map((col) => ({
     posName: col.posName,
     annotation: col.annotation,

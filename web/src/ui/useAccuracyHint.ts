@@ -24,7 +24,7 @@ const backendClient = new BackendClient();
 
 export const ACCURACY_DEBOUNCE_MS = 3000;
 
-export type AccuracyHint =
+type AccuracyHint =
   | { kind: 'idle' }
   | { kind: 'ok' }
   | { kind: 'degraded'; digits: number; gap: number };

@@ -62,7 +62,7 @@ import { Popup } from './Popup.tsx';
 
 export type SourcePickerMode = 'add' | 'rebind';
 
-export interface SourcePickerProps {
+interface SourcePickerProps {
   /** The script card the port belongs to (or is about to be added to). */
   cardId: number;
   mode: SourcePickerMode;

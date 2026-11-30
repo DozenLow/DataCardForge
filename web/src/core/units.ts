@@ -20,7 +20,7 @@
  *     (`scalar: false`) — no affine/log/empirical algebra in v1.
  */
 
-export type UnitState = 'recognized' | 'ambiguous' | 'unknown';
+type UnitState = 'recognized' | 'ambiguous' | 'unknown';
 
 export interface UnitCandidate {
   /** Canonical display spelling, e.g. `mm`, `mM`, `°C`. */
@@ -518,7 +518,7 @@ export function unitSignature(annotations: readonly string[]): string {
  */
 export type UnitConfirmations = Readonly<Record<string, Readonly<Record<number, string>>>>;
 
-export interface MatrixUnitView {
+interface MatrixUnitView {
   readonly signature: string;
   /** One resolution per column, in column order, with confirmations already applied. */
   readonly resolutions: readonly UnitResolution[];

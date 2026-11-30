@@ -19,7 +19,7 @@
 
 import type { MessageKey } from './i18n.ts';
 
-export interface ResultText {
+interface ResultText {
   key: MessageKey;
   vars: Record<string, string>;
 }

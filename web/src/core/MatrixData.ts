@@ -10,7 +10,7 @@
  * type, mirroring the role `core/` plays in the C++ tree.
  */
 
-export interface MatrixColumn {
+interface MatrixColumn {
   /** Display name, e.g. `Pos.1`. */
   posName: string;
   /** Human-readable note, e.g. `temp sensor A`. May be empty. */

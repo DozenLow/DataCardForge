@@ -23,7 +23,7 @@ export const PROTOCOL_VERSION = 1;
 export const REQUIRED_CAPABILITIES = ['signature.v1'] as const;
 const DEFAULT_BASE = '/api';
 
-export interface HelloInfo {
+interface HelloInfo {
   ok: boolean;
   protocol?: number;
   build?: string;
@@ -33,14 +33,14 @@ export interface HelloInfo {
   error?: string;
 }
 
-export interface MatrixRegisterResult {
+interface MatrixRegisterResult {
   ok: boolean;
   matrixId?: number;
   revision?: number;
   code?: string;
 }
 
-export interface NodeCreateResult {
+interface NodeCreateResult {
   ok: boolean;
   nodeId?: number;
   /** Output 0 (legacy field). */
@@ -83,7 +83,7 @@ export interface SignatureDto {
 export type TrustPersistenceName = 'undecided' | 'persistent' | 'session' | 'unavailable';
 
 /** `GET /api/trust/status` — persistence state, record location and the environment id. */
-export interface TrustStatusDto {
+interface TrustStatusDto {
   ok: boolean;
   persistence: TrustPersistenceName;
   location: string;
@@ -93,7 +93,7 @@ export interface TrustStatusDto {
 }
 
 /** `GET /api/trust/{hash}` — is this workspace file known, and which scripts were confirmed. */
-export interface TrustLookupDto {
+interface TrustLookupDto {
   ok: boolean;
   hash: string;
   known: boolean;

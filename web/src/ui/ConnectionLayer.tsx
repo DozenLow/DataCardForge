@@ -162,7 +162,7 @@ function useCardRects(cards: CardModel[]): Map<number, Rect> {
  * itself (see `cardMetrics`); a card whose rectangle cannot be measured is skipped instead
  * of guessing a position.
  */
-export function useConnectionGeometry(
+function useConnectionGeometry(
   cards: CardModel[],
   selectedId: number | null,
   dependencies: DependencyGraph,
@@ -235,7 +235,7 @@ function useSyncLayoutVersion(): number {
  * `nonce` changes on every refusal, so blocking the same card twice re-flashes.
  * Returns the set of card ids that should currently be invisible.
  */
-export function useBlockedBlink(blockedCardId: number | null, nonce: number): Set<number> {
+function useBlockedBlink(blockedCardId: number | null, nonce: number): Set<number> {
   const [visible, setVisible] = useState(true);
   const [active, setActive] = useState<number | null>(null);
   const ticksRef = useRef(0);

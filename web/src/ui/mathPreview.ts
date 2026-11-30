@@ -9,7 +9,7 @@
  * the binder sits in the operator's lower limit (`∑_{i=1}^{4}`) instead of trailing the
  * operator as a misleading equation.
  */
-export interface MathPreview {
+interface MathPreview {
   mode: 'mathml' | 'text';
   html?: string;
   text: string;
