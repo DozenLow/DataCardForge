@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MatrixData } from '../src/core/MatrixData.ts';
+import { MAX_IMPORT_FILE_BYTES } from '../src/core/FileLoader.ts';
 import { createLoader, loadMatrixFile } from '../src/loaders/FileLoaderFactory.ts';
 import { TxtLoader, splitWhitespaceDelimited } from '../src/loaders/TxtLoader.ts';
 import { CsvLoader, parseCsv, sniffDelimiter } from '../src/loaders/CsvLoader.ts';
@@ -175,6 +176,38 @@ describe('sniffDelimiter / parseCsv', () => {
     expect(sniffDelimiter('a\tb\tc\n1\t2\t3')).toBe('\t');
   });
 
+  // Instrument exports open with a preamble that holds no separator at all, and
+  // sometimes one that holds a *different* separator. Anchoring the column count
+  // on the first line let the wrong delimiter win, which turned the file into a
+  // wrong-but-plausible table (silent corruption) instead of a rejected load.
+  it('ignores a preamble when the separator only structures the data', () => {
+    const text = [
+      '##############################################################################',
+      'Data File Name            : run-1.d',
+      'Method Name               : assay, 1/x weighted, 6 levels',
+      'Instrument                : HPLC / DAD 260 nm',
+      'Sample Name;Level;Conc;Area;Height;RT',
+      'CAL-1;L1;1.00;12.15;2.95;4.517',
+      'CAL-2;L2;2.00;24.30;5.90;4.531',
+    ].join('\n');
+    expect(sniffDelimiter(text)).toBe(';');
+  });
+
+  it('rejects a preamble-plus-semicolon export instead of splitting it wrongly', async () => {
+    const text = [
+      '##############################################################################',
+      'Data File Name            : run-1.d',
+      'Method Name               : assay, 1/x weighted, 6 levels',
+      'Instrument                : HPLC / DAD 260 nm',
+      'Sample Name;Level;Conc;Area;Height;RT',
+      'CAL-1;L1;1.00;12.15;2.95;4.517',
+      'CAL-2;L2;2.00;24.30;5.90;4.531',
+    ].join('\n');
+    await expect(new CsvLoader().load(makeFile('a.csv', text))).rejects.toThrow(
+      /mixes numeric and text/,
+    );
+  });
+
   it('keeps a quoted delimiter inside one field', () => {
     const grid = parseCsv('a,"b,c",d\n1,2,3', ',');
     expect(grid[0]).toEqual(['a', 'b,c', 'd']);
@@ -246,6 +279,19 @@ describe('createLoader', () => {
 
   it('explains an unsupported extension through loadMatrixFile', async () => {
     await expect(loadMatrixFile(makeFile('a.parquet', 'x'))).rejects.toThrow(/Unsupported/);
+  });
+
+  it('refuses an oversized file before reading it', async () => {
+    const file = makeFile('big.csv', '1,2\n3,4\n');
+    Object.defineProperty(file, 'size', { value: MAX_IMPORT_FILE_BYTES + 1 });
+    await expect(loadMatrixFile(file)).rejects.toThrow(/too large/i);
+  });
+
+  it('accepts a file exactly at the size limit', async () => {
+    const file = makeFile('ok.csv', '1,2\n3,4\n');
+    Object.defineProperty(file, 'size', { value: MAX_IMPORT_FILE_BYTES });
+    const mat = await loadMatrixFile(file);
+    expect(mat.rowCount()).toBe(2);
   });
 });
 

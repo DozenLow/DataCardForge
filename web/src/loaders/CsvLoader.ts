@@ -12,8 +12,15 @@ import { decodeText, gridToMatrix, type FileLoader } from '../core/FileLoader.ts
 type Delimiter = ',' | ';' | '\t' | '|';
 
 /**
- * Pick the delimiter by counting candidates outside quotes on the first lines and
- * preferring the one with the most consistent column count.
+ * Pick the delimiter by counting candidates outside quotes and preferring the one
+ * that explains the most lines with the widest consistent column count.
+ *
+ * The column count must be taken from the **modal** field count of the lines that
+ * actually contain the candidate, never from the first line: instrument exports
+ * routinely start with a preamble (`####…` fences, `Key : value` blocks) whose
+ * lines hold no separator. Anchoring on that first line let a rarely-used
+ * separator win over the real one, and the file was then split into a
+ * wrong-but-plausible table instead of being rejected.
  */
 export function sniffDelimiter(text: string): Delimiter {
   const candidates: Delimiter[] = [',', ';', '\t', '|'];
@@ -24,10 +31,30 @@ export function sniffDelimiter(text: string): Delimiter {
   let bestScore = -1;
   for (const delim of candidates) {
     const counts = sample.map((line) => countOutsideQuotes(line, delim));
-    if (counts.every((c) => c === 0)) continue;
-    const cols = counts[0] + 1;
-    const consistent = counts.filter((c) => c + 1 === cols).length / counts.length;
-    const score = consistent * 100 + cols;
+    const withDelimiter = counts.filter((c) => c > 0);
+    // A candidate that appears on no line carries no evidence at all.
+    if (withDelimiter.length === 0) continue;
+
+    // Modal column count among the lines that do contain this candidate; on a tie
+    // prefer the wider table (more separators = more evidence of a real column set).
+    const frequency = new Map<number, number>();
+    for (const c of withDelimiter) {
+      const cols = c + 1;
+      frequency.set(cols, (frequency.get(cols) ?? 0) + 1);
+    }
+    let modeCols = 0;
+    let modeHits = 0;
+    for (const [cols, hits] of frequency) {
+      if (hits > modeHits || (hits === modeHits && cols > modeCols)) {
+        modeHits = hits;
+        modeCols = cols;
+      }
+    }
+
+    // Coverage is measured against the whole sample, so a separator that only
+    // appears in the preamble cannot outvote one that structures the data.
+    const coverage = modeHits / sample.length;
+    const score = coverage * 100 + modeCols;
     if (score > bestScore) {
       bestScore = score;
       best = delim;
