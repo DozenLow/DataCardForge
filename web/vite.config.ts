@@ -50,6 +50,9 @@ const backendPort = process.env.DC_BACKEND_PORT ?? '37811';
 // single directory copy instead of a bundled route:
 //   · dev     reads web/architecture.html + web/docs/diagrams/architecture/
 //   · build   copies both into <outDir>/architecture/
+// When the generated directory is absent (fresh clone / CI / Pages) the feature is
+// cleanly absent: build emits nothing and dev answers 404 — never a hub full of dead
+// links (decision 2026-12-12-architecture-pages-local-only).
 // The source-of-truth for the diagram pages is the generator output copied into
 // web/docs/diagrams/architecture/ (git-ignored); the hub is web/architecture.html
 // (tracked) and links to siblings by relative name, so the same file works at
@@ -61,14 +64,23 @@ const architectureHub = fileURLToPath(new URL('./architecture.html', import.meta
 let resolvedRoot = process.cwd();
 let resolvedOutDir = 'dist';
 
-function architecturePages(): Plugin {
+export interface ArchitecturePagesOptions {
+  /** Directory holding the generated diagram pages (git-ignored). */
+  pagesDir?: string;
+  /** Tracked hub page linking to the siblings by relative name. */
+  hub?: string;
+}
+
+export function architecturePages(opts: ArchitecturePagesOptions = {}): Plugin {
+  const pagesDir = opts.pagesDir ?? architecturePagesDir;
+  const hub = opts.hub ?? architectureHub;
   const prefix = '/architecture/';
   return {
     name: 'datacardforge-architecture-pages',
     configResolved(config: ResolvedConfig) {
       resolvedRoot = config.root;
       resolvedOutDir = config.build.outDir;
-      config.logger.info(`[architecture] ${prefix}* -> ${architecturePagesDir}`);
+      config.logger.info(`[architecture] ${prefix}* -> ${pagesDir}`);
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -79,8 +91,14 @@ function architecturePages(): Plugin {
           ? url.slice(prefix.length).split(/[?#]/)[0]
           : url === prefix.slice(0, -1) ? '' : null;
         if (rest === null) return next();
-        const target = rest === '' ? architectureHub : path.join(architecturePagesDir, rest);
-        if (!target.startsWith(architecturePagesDir) && target !== architectureHub) {
+        // Without the generated set the feature is cleanly absent: an explicit 404,
+        // never the SPA shell and never a hub whose sibling links are all dead.
+        if (!existsSync(pagesDir)) {
+          res.statusCode = 404;
+          return res.end('not found');
+        }
+        const target = rest === '' ? hub : path.join(pagesDir, rest);
+        if (!target.startsWith(pagesDir) && target !== hub) {
           res.statusCode = 404;
           return res.end('not found');
         }
@@ -97,17 +115,15 @@ function architecturePages(): Plugin {
       });
     },
     closeBundle() {
+      // The diagram copies are git-ignored, so a fresh clone (CI, Pages) has no source
+      // directory. Emit nothing there — a hub alone would ship ten dead links.
+      if (!existsSync(pagesDir)) return;
       const dest = path.join(path.resolve(resolvedRoot, resolvedOutDir), 'architecture');
-      // The diagram copies are git-ignored, so a fresh clone (CI) has no source
-      // directory. Keep the build green there: create the target, copy the pages
-      // only when present, and ship the tracked hub either way.
       mkdirSync(dest, { recursive: true });
-      if (existsSync(architecturePagesDir)) {
-        cpSync(architecturePagesDir, dest, { recursive: true });
-      }
-      if (existsSync(architectureHub)) {
-        copyFileSync(architectureHub, path.join(dest, 'architecture.html'));
-        copyFileSync(architectureHub, path.join(dest, 'index.html'));
+      cpSync(pagesDir, dest, { recursive: true });
+      if (existsSync(hub)) {
+        copyFileSync(hub, path.join(dest, 'architecture.html'));
+        copyFileSync(hub, path.join(dest, 'index.html'));
       }
     },
   };
