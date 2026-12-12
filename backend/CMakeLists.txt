@@ -276,6 +276,20 @@ if(WIN32)
 endif()
 add_test(NAME origin_gate COMMAND dc_origin_gate_test)
 
+# HTTP body cap (tests/body_limit_test.cpp): the 256 MiB upload tier (decision
+# 2026-11-27-200m-import-tier) was measured with the perf harness only; this registers the
+# rejection boundary as a permanent case. A declared Content-Length over the cap must earn
+# an immediate 413 with zero body bytes sent, and the listener must stay usable. Same
+# in-process server pattern as origin_gate (src/http_server.cpp compiled in directly).
+add_executable(dc_body_limit_test tests/body_limit_test.cpp src/http_server.cpp src/trust_store.cpp ${DC_SHA_HEADER})
+target_include_directories(dc_body_limit_test PRIVATE ${CMAKE_BINARY_DIR}/generated)
+add_dependencies(dc_body_limit_test dc_build_sha)
+target_link_libraries(dc_body_limit_test PRIVATE dc_core dc_static Threads::Threads)
+if(WIN32)
+  target_link_libraries(dc_body_limit_test PRIVATE ws2_32)
+endif()
+add_test(NAME body_limit COMMAND dc_body_limit_test)
+
 # /api/trust route contract (tests/trust_route_test.cpp): trust_store_test covers the record,
 # the panel test covers the UI against a mock — neither executes this route. Status codes, the
 # "decide before recording" rule, bad-hash shape, verb allow-list, the Origin gate on a write,
