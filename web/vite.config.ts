@@ -1,5 +1,8 @@
-import { defineConfig, type ProxyOptions } from 'vite';
+import { defineConfig, type Plugin, type ProxyOptions, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { copyFileSync, cpSync, existsSync, mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 
 // The C++ compute backend port. `scripts/dev.sh <port>` exports this, so the /api proxy
@@ -36,6 +39,94 @@ const backendPort = process.env.DC_BACKEND_PORT ?? '37811';
 // hook edits one header on the 127.0.0.1 hop. Nor does it widen access for non-browser clients:
 // one that can reach the port directly can already omit Origin, which the backend serves
 // without the gate at all.
+// ── /architecture/ : static diagram pages ──────────────────────────────────
+// A set of self-contained Archify pages (module maps, UML class/sequence/state
+// diagrams, the explainer) published next to the workbench under one sub-path:
+//
+//   <site>/                the workbench (this SPA)
+//   <site>/architecture/   hub at architecture.html? no — see below
+//
+// They are plain files, so both dev and the production build serve them from a
+// single directory copy instead of a bundled route:
+//   · dev     reads web/architecture.html + web/docs/diagrams/architecture/
+//   · build   copies both into <outDir>/architecture/
+// The source-of-truth for the diagram pages is the generator output copied into
+// web/docs/diagrams/architecture/ (git-ignored); the hub is web/architecture.html
+// (tracked) and links to siblings by relative name, so the same file works at
+// /architecture/ and at /architecture/architecture.html.
+// The sub-path is hard-coded on purpose: it has to line up with the reverse proxy
+// (`handle_path /architecture/*` in /etc/caddy/Caddyfile) in front of this server.
+const architecturePagesDir = fileURLToPath(new URL('./docs/diagrams/architecture', import.meta.url));
+const architectureHub = fileURLToPath(new URL('./architecture.html', import.meta.url));
+let resolvedRoot = process.cwd();
+let resolvedOutDir = 'dist';
+
+function architecturePages(): Plugin {
+  const prefix = '/architecture/';
+  return {
+    name: 'datacardforge-architecture-pages',
+    configResolved(config: ResolvedConfig) {
+      resolvedRoot = config.root;
+      resolvedOutDir = config.build.outDir;
+      config.logger.info(`[architecture] ${prefix}* -> ${architecturePagesDir}`);
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = req.url ?? '';
+        // `/architecture` (no slash) and `/architecture/` both land on the hub; any other
+        // path is a real file and a miss must stay a miss (never the SPA's index.html).
+        const rest = url.startsWith(prefix)
+          ? url.slice(prefix.length).split(/[?#]/)[0]
+          : url === prefix.slice(0, -1) ? '' : null;
+        if (rest === null) return next();
+        const target = rest === '' ? architectureHub : path.join(architecturePagesDir, rest);
+        if (!target.startsWith(architecturePagesDir) && target !== architectureHub) {
+          res.statusCode = 404;
+          return res.end('not found');
+        }
+        readFile(target).then(
+          (body: Buffer) => {
+            res.setHeader('Content-Type', contentTypeOf(target));
+            res.end(body);
+          },
+          () => {
+            res.statusCode = 404;
+            res.end('not found');
+          },
+        );
+      });
+    },
+    closeBundle() {
+      const dest = path.join(path.resolve(resolvedRoot, resolvedOutDir), 'architecture');
+      // The diagram copies are git-ignored, so a fresh clone (CI) has no source
+      // directory. Keep the build green there: create the target, copy the pages
+      // only when present, and ship the tracked hub either way.
+      mkdirSync(dest, { recursive: true });
+      if (existsSync(architecturePagesDir)) {
+        cpSync(architecturePagesDir, dest, { recursive: true });
+      }
+      if (existsSync(architectureHub)) {
+        copyFileSync(architectureHub, path.join(dest, 'architecture.html'));
+        copyFileSync(architectureHub, path.join(dest, 'index.html'));
+      }
+    },
+  };
+}
+
+/** Minimal extension → MIME map for the diagram pages (all they ever emit). */
+function contentTypeOf(file: string): string {
+  const ext = path.extname(file).toLowerCase();
+  const map: Record<string, string> = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+  };
+  return map[ext] ?? 'application/octet-stream';
+}
+
 const loopbackOrigin = 'http://127.0.0.1:';
 const defaultFrontPort = '5173';
 
@@ -82,7 +173,7 @@ export default defineConfig({
   // Sub-path deployments (GitHub Pages serves at /<repo>/) need every asset URL prefixed.
   // Local dev and a persistent deployment keep the default '/'.
   base: process.env.VITE_BASE ?? '/',
-  plugins: [react()],
+  plugins: [react(), architecturePages()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

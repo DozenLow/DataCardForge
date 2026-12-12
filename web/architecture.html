@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataCardForge · 架构总览</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #16181d; --muted: #5d6470; --line: #e2e5ea;
+    --accent: #0b6dd8; --be: #128f5a; --db: #7a4fd0; --ext: #8a8f98;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0d1117; --panel:#161b22; --ink:#e6edf3; --muted:#97a1ad; --line:#262d36;
+      --accent:#58a6ff; --be:#3fb950; --db:#bc8cff; --ext:#8b949e;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.35); }
+  }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink);
+    font: 15px/1.65 -apple-system, "Segoe UI", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 24px 64px; }
+  .eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  h1 { font-size: 30px; line-height: 1.25; margin: 0 0 12px; letter-spacing: -.01em; }
+  .lede { margin: 0; max-width: 74ch; color: var(--muted); }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
+  .meta li { font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px;
+    color: var(--muted); background: var(--panel); }
+  .enter { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 14px; font-weight: 600; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .layers { display: grid; gap: 6px; margin: 26px 0 0; }
+  .layer { display: grid; grid-template-columns: 132px minmax(0,1fr); align-items: center; gap: 14px;
+    padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  .layer code { font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .layer span { color: var(--muted); font-size: 13px; }
+  .layer.l3 code, .layer.l2 code { color: var(--accent); }
+  .layer.l1 code { color: var(--be); }
+  .layer.l0 code { color: var(--db); }
+  .layer.l4 code, .layer.l5 code { color: var(--ext); }
+  h2 { font-size: 15px; margin: 40px 0 14px; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .card { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px 15px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+    box-shadow: var(--shadow); min-height: 128px; transition: transform .16s ease, border-color .16s ease; color: inherit; }
+  .card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); text-decoration: none; }
+  .kind { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted); }
+  .kind i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .k-backend .kind i { background: var(--be); }
+  .k-data .kind i { background: var(--db); }
+  .k-external .kind i { background: var(--ext); }
+  .card h3 { margin: 0; font-size: 17px; line-height: 1.35; }
+  .card p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .card .files { margin-top: auto; padding-top: 8px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
+  .card.primary { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .note { margin: 34px 0 0; padding: 14px 18px; border-left: 3px solid var(--accent);
+    background: var(--panel); border-radius: 0 10px 10px 0; color: var(--muted); font-size: 13.5px; }
+  .note b { color: var(--ink); }
+  footer { margin-top: 36px; color: var(--muted); font-size: 12px; }
+  footer p { margin: 0 0 8px; }
+  @media (max-width: 560px) { .wrap { padding: 22px 16px 48px; } h1 { font-size: 23px; } .layer { grid-template-columns: 110px minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">DataCardForge</p>
+    <h1>架构总览：浏览器只做交互，C++ 后端独占计算</h1>
+    <p class="lede">十张图：分层、模块、类图（UML）、时序、状态机。悬停节点显示源文件和行号，点击节点进入下一层。</p>
+    <ul class="meta">
+      <li>提交 a74a4d23</li><li>前端 web/ · React 19 + zustand</li>
+      <li>后端 backend/ · C++17 + Eigen</li><li>协议 v1 · DCM2 帧</li>
+    </ul>
+    <div class="enter">
+      <a class="btn primary" href="#" id="to-workbench">打开工作台 →</a>
+      <a class="btn" href="architecture.html">分层架构总览</a>
+      <a class="btn" href="architecture-explainer.html">一页解读</a>
+    </div>
+    <div class="layers" aria-label="六层结构">
+      <div class="layer l4"><code>L4 进程入口</code><span>main.cpp · 127.0.0.1:37811 · 同源托管 web/</span></div>
+      <div class="layer l3"><code>L3 表现层</code><span>React 卡片、无限画布、连线层、图表与导出</span></div>
+      <div class="layer l2"><code>L2 应用层</code><span>workspaceStore 单一状态 · BackendClient 唯一出口 · NodeRegistry 调度</span></div>
+      <div class="layer l1"><code>L1 领域层</code><span>ExprEngine · MatVal · FunctionSignature · units · builtin 算子</span></div>
+      <div class="layer l0"><code>L0 平台适配层</code><span>raw POSIX socket · Json · MatrixStore · TrustStore · 子进程</span></div>
+      <div class="layer l5"><code>L5 运行时底座</code><span>浏览器 · Node 22.7+ · C++17 工具链</span></div>
+    </div>
+  </header>
+
+  <h2>先看这两张</h2>
+  <div class="grid">
+    <a class="card primary" href="architecture.html">
+      <span class="kind"><i></i>架构图 · 入口</span>
+      <h3>分层架构总览</h3>
+      <p>浏览器、本地进程、dc_core 三个边界。点 L3 / L2 / L1 / L0 节点进入下一层。</p>
+      <span class="files">architecture.html · 6 组件 / 3 边界</span>
+    </a>
+    <a class="card k-external" href="architecture-explainer.html">
+      <span class="kind"><i></i>一页解读</span>
+      <h3>架构解读页</h3>
+      <p>各层的组成、一次公式修改的完整路径、设计取舍、核对清单。</p>
+      <span class="files">architecture-explainer.html</span>
+    </a>
+  </div>
+
+  <h2>分层模块图</h2>
+  <div class="grid">
+    <a class="card" href="arch-frontend.html">
+      <span class="kind"><i></i>架构图 · 前端</span>
+      <h3>前端模块图</h3>
+      <p>表现层、应用层、领域模型三列，13 个模块，标了源文件。</p>
+      <span class="files">arch-frontend.html → class-frontend.html</span>
+    </a>
+    <a class="card k-backend" href="arch-backend.html">
+      <span class="kind"><i></i>架构图 · 后端</span>
+      <h3>后端组件图</h3>
+      <p>接入、调度、能力、基础设施四段，含 runner.py 子进程和 DCM2 帧。</p>
+      <span class="files">arch-backend.html → seq-wave.html</span>
+    </a>
+    <a class="card k-external" href="arch-browser.html">
+      <span class="kind"><i></i>架构图 · 边界</span>
+      <h3>浏览器—应用层边界</h3>
+      <p>L3 和 L2 的职责划分：谁发 action，谁存状态，谁访问后端。</p>
+      <span class="files">arch-browser.html</span>
+    </a>
+  </div>
+
+  <h2>标准 UML 类图</h2>
+  <div class="grid">
+    <a class="card k-backend" href="class-backend.html">
+      <span class="kind"><i></i>UML · class</span>
+      <h3>后端核心类型</h3>
+      <p>12 个类型，方法带中英注释：HttpServer、NodeRegistry、ComputeNode、MatrixStore…</p>
+      <span class="files">class-backend.html</span>
+    </a>
+    <a class="card" href="class-frontend.html">
+      <span class="kind"><i></i>UML · class</span>
+      <h3>前端核心类型</h3>
+      <p>WorkspaceState、CardBase 和三个子类型、BackendClient、三个 FileLoader。</p>
+      <span class="files">class-frontend.html</span>
+    </a>
+  </div>
+
+  <h2>运行时序与状态机</h2>
+  <div class="grid">
+    <a class="card k-backend" href="seq-script-run.html">
+      <span class="kind"><i></i>UML · sequence</span>
+      <h3>脚本卡一次运行</h3>
+      <p>三项前置检查，泳道排队，DCM2 帧交接，结果写入存储。</p>
+      <span class="files">seq-script-run.html</span>
+    </a>
+    <a class="card k-backend" href="seq-wave.html">
+      <span class="kind"><i></i>UML · sequence</span>
+      <h3>并行计算波次</h3>
+      <p>收集受影响节点，拓扑排序，并行执行，事件推回前端。</p>
+      <span class="files">seq-wave.html</span>
+    </a>
+    <a class="card k-data" href="state-node.html">
+      <span class="kind"><i></i>UML · state</span>
+      <h3>节点状态机</h3>
+      <p>四种指示灯颜色。dirty 的原因放在附加字段里，不增加第五个状态。</p>
+      <span class="files">state-node.html</span>
+    </a>
+  </div>
+
+  <p class="note"><b>阅读顺序：</b>先看分层总览，点各层节点进入模块图，再进入类图、时序图、状态机。悬停节点显示源文件和行号。类图只收录核心的类，未包含 UI 子组件和内部辅助函数。</p>
+
+  <footer>
+    <p><a href="#" id="to-workbench-footer">← 打开 DataCardForge 工作台</a></p>
+    <p>DataCardForge · GPL-3.0 · 仓库 <a href="https://github.com/DozenLow/DataCardForge">DozenLow/DataCardForge</a> @ a74a4d23 ·
+      图由 Archify 生成，已通过自动校验</p>
+  </footer>
+</div>
+<script>
+  // The workbench is the SPA at the directory root. This page is served from two places
+  // (/architecture/ behind the reverse proxy, and /architecture/architecture.html), so the
+  // root is derived from the URL instead of hard-coded: one level below /architecture/
+  // is the site root; opened from a nested path, fall back to the same origin's root.
+  (function () {
+    var path = location.pathname;
+    var root = path.replace(/\/architecture\/(?:[^/]*\.html)?$/, '/');
+    if (root === path) root = '/';
+    var link = document.getElementById('to-workbench');
+    var foot = document.getElementById('to-workbench-footer');
+    if (link) link.href = root;
+    if (foot) foot.href = root;
+  })();
+</script>
+</body>
+</html>

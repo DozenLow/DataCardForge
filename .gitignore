@@ -77,3 +77,8 @@ web/tests/*.probe.test.ts
 # ── 自带 Python 运行时（scripts/fetch-python-runtime.sh 生成，不入库）──────
 # 固定 SHA256 校验后解压进 third_party/，离线可用、不依赖 pip；重做用 FORCE=1。
 third_party/
+
+# ── Generated architecture pages: published at /architecture/ by `vite dev` and
+#    `vite build` (they are static copies of web/architecture.html + the Archify
+#    diagrams). GitHub does not track this feature for now. ──────────────────
+web/docs/diagrams/**/*.html
