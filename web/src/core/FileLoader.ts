@@ -19,6 +19,15 @@ export const SUPPORTED_EXTENSIONS = ['.txt', '.csv', '.tsv', '.dat', '.xlsx', '.
 /** `accept` string for `<input type="file">`. */
 export const FILE_ACCEPT = SUPPORTED_EXTENSIONS.join(',');
 
+/**
+ * Largest single file the browser import path accepts (256 MiB). The backend HTTP body cap
+ * matches this (backend/src/http_server.cpp kMaxBodyBytes); a 200 MB CSV produces a JSON body
+ * comfortably inside it. Above this we refuse before reading, because whole-file decode and
+ * parse would exhaust the tab (V8's ~512 MiB-character string wall and the parse grid's memory
+ * amplification). Larger files need server-side ingest, which is not yet available.
+ */
+export const MAX_IMPORT_FILE_BYTES = 256 * 1024 * 1024;
+
 export function extensionOf(name: string): string {
   const dot = name.lastIndexOf('.');
   if (dot < 0) return '';

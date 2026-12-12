@@ -57,7 +57,7 @@ namespace {
 // make the server allocate without limit (audit: the old code only capped the buffer
 // while it was still looking for the end of the headers).
 constexpr size_t kMaxHeaderBytes = 128u * 1024u;
-constexpr size_t kMaxBodyBytes = 32u * 1024u * 1024u;
+constexpr size_t kMaxBodyBytes = 256u * 1024u * 1024u;
 
 std::string urlDecode(const std::string& s) {
   auto hexDigit = [](char c) -> int {

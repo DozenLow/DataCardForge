@@ -39,7 +39,7 @@ namespace dc {
 std::string encodeDcm2Frame(const std::vector<std::vector<double>>& columns,
                             const std::vector<std::string>& names, size_t rows,
                             size_t totalRows, size_t totalCols);
-// Decodes a frame body. `maxBytes` bounds the declared shape (uploads keep the 32 MiB HTTP
+// Decodes a frame body. `maxBytes` bounds the declared shape (uploads keep the 256 MiB HTTP
 // limit; a script output passes the real file size, because a legitimate result table has no
 // business being silently capped at the request-body limit).
 bool decodeDcm2Frame(const std::string& frame, std::vector<Column>* columns, std::string* err,

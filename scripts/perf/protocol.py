@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-MAX_BODY = 32 * 1024 * 1024
+MAX_BODY = 256 * 1024 * 1024
 MAGIC = 0x44434D32
 MASK = 1009
 

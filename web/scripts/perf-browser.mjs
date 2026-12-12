@@ -590,13 +590,22 @@ async function runSample({ sampleIndex, emit, browser, args }) {
       const row = card.querySelector('.vtable__row');
       const headers = card.querySelectorAll('.vtable__colhead');
       const rowHeight = row ? row.getBoundingClientRect().height : 0;
+      // The canvas declares height = rowCount * ROW_HEIGHT inline. Beyond ~1.5M rows the
+      // browser clamps the *laid-out* scrollHeight (Blink caps it at 2^25 px), so deriving
+      // the row count from scrollHeight under-reports even though the data is complete.
+      // Read the declared height instead; fall back to scrollHeight only if it is absent.
+      const canvas = card.querySelector('.vtable__canvas');
+      const declared = canvas ? parseFloat(canvas.style.height) : 0;
+      const rows =
+        rowHeight > 0
+          ? Math.round((declared > 0 ? declared : viewport ? viewport.scrollHeight : 0) / rowHeight)
+          : 0;
       return {
         headerCount: headers.length,
         firstHeader: headers[0] ? headers[0].textContent.trim() : '',
         domRows: card.querySelectorAll('.vtable__row').length,
         rowHeight,
-        rows:
-          viewport && rowHeight > 0 ? Math.round(viewport.scrollHeight / rowHeight) : 0,
+        rows,
       };
     });
   }

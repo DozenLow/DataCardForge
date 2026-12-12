@@ -27,7 +27,7 @@ from protocol import (MAX_BODY, Client, ProbeError, api_sequence, check_frame, c
                       matrix_window, ms, raw_payload, raw_size, require, upload, value, wave)
 
 ROOT = Path(__file__).resolve().parents[2]
-SCALE = [(r, 20) for r in (10000, 50000, 100000, 200000, 500000, 1000000)] + [
+SCALE = [(r, 20) for r in (10000, 50000, 100000, 200000, 500000, 1000000, 1650000)] + [
     (100000, c) for c in (6, 50, 100, 200)]
 FIELDS = ('suite case phase status i warmup rows cols cells width depth lanes missing body_bytes elapsed_ms '
           'request_bytes response_bytes requests result_rows displayed_rows points_in points_out cards_per_s '
@@ -617,7 +617,7 @@ def main():
                 cols = 20
                 raw_last = (MAX_BODY - raw_size(0, cols)) // (cols * 8)
                 # Determine exact JSON body boundary with the real compact fixture representation.
-                lo, hi = 1, 500000
+                lo, hi = 1, 4000000
                 while hi - lo > 1:
                     mid = (lo + hi) // 2
                     if len(json_payload(mid, cols)) > MAX_BODY:
