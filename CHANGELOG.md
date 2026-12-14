@@ -7,6 +7,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5-r2] - 2026-12-14
+
+### Features
+
+- Single-file imports now accept files up to 256 MiB; larger files are refused before reading,
+  matching the public upload limit.
+- Architecture pages are served at `/architecture/` in development and production, and a fresh
+  clone without the generated diagram set serves nothing instead of broken links.
+
+### Bug fixes
+
+- Delimiter detection now ignores preamble lines, so instrument reports are no longer split into
+  a wrong table and are rejected with the existing mixed-value error.
+
+### Improvements
+
+- Formula evaluation no longer rebuilds its expression evaluator on every result pull.
+
 ## [0.1.5-r1] - 2026-11-28
 
 ### Features
