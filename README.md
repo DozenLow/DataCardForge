@@ -510,6 +510,12 @@ only and refuses path traversal (an out-of-root probe returns 404 rather than fa
 - Implicit equation solving: extract B from A=B when B cannot be analytically isolated (a known
   limitation of the single-formula design)
 - More smoothing modes; smoothing wired into formula/function cards
+- Unit metadata along the derived chain: summary headers, relation-enumeration results, chart axes and
+  exports carry the resolved unit (including the pending-confirmation mark)
+- Detection-limit / censored values (`<LOD`/`<LOQ`): record and count them separately from ordinary
+  missing values, and say when a mean must not be reported directly
+- Per-axis zoom: wheel zooms only X or only Y (currently both travel together; the fit note now says
+  "all rows" once the view is zoomed)
 - WebSocket upgrade: replace long polling with a persistent connection to cut state-push latency
 
 ## Direction-simulation personas (dev aid)

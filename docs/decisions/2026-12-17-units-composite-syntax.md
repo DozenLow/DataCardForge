@@ -16,7 +16,8 @@
    （`kPa`、`ph`、`month` 保持 unknown）。此前 TS 与 C++ 循环起点不一致，现以本规则统一。
 3. **留痕守卫（G2）**：最长的 run 被放弃、且其中含 ≥2 个单位记号时（`Conc_ng_mL` 的 `ng_mL`，
    `Flow_rate_mL_min` 的 `mL_min`），不落回短 token，返回 ambiguous，候选为整段 read 的两种读法
-   （全乘 `ng·mL` / 首除其余 `ng/mL`），`token` = 整个 run，span 覆盖整个 run；`hint: compound`。
+   （首除其余 `ng/mL` 在前、全乘 `ng·mL` 在后；顺序见 2026-12-17 补记），`token` = 整个 run，
+   span 覆盖整个 run；`hint: compound`。
 4. **括号与后缀冲突（C）**：两处都 recognized 且单位不同（`压力_MPa (bar)`）→ ambiguous，
    候选 `[后缀读法, 括号读法]`；同单位不冲突，括号优先。
 5. **注册表内容增补（R2，不改契约）**：`µg/mL`（质量浓度，可换算，拼写含 `ug/mL`、`ug_ml`）、`mAh`、
@@ -41,3 +42,11 @@
 - 审计语料 36 条中：`QC_Conc_ug_mL` → `µg/mL`（R2 行）、`Area_mAU_s` → `mAU·s`（label-only）、
   `PM25_ug_m3` → `µg/m³`、`Conc_ng_mL`/`Flow_rate_mL_min`/`Cond_W_mK`/`Energy_J_mol` → ambiguous 两读法、
   `RT_min`/`WindSpeed_m_s`/`Torque_N_m`/`solar_wm2`/`vibration_mm_s` 不变。
+
+## 2026-12-17 补记：候选顺序改为「首除」在前
+
+单位换算卡的实测确认链路已通（`µg/mL → mg/L`），但人物画像复测指出：浓度、流速、电导率这类
+列名里的 `_` run，日常读法几乎都是除法（`ng/mL`、`mL/min`、`W/mK`、`mAh/g`）。原来的
+候选顺序把全乘读法放第一位，弹层里习惯性点第一个就会选错（虽只是 label，仍会写进确认记忆）。
+本次把 guard 候选顺序改为 **首除在前、全乘在后**，两侧（TS/C++）与共享夹具同步；两种读法
+仍然都列出，仍不自动确认。
