@@ -437,6 +437,61 @@ int main() {
   CHECK(std::isnan(emptyTable.column(0).data[3]));   // sd: n = 0 ⇒ NaN, not 0
   CHECK(emptyTable.column(0).data[11] == 0);    // sem: n < 2 ⇒ 0
 
+  // ── summary column selection: posName disambiguates duplicate annotations ──
+  {
+    Column dup0;
+    dup0.posName = "Pos.1";
+    dup0.annotation = "Batch";
+    dup0.data = {100, 102};
+    Column dup1;
+    dup1.posName = "Pos.2";
+    dup1.annotation = "batch";
+    dup1.data = {200, 202};
+    Column dup2;
+    dup2.posName = "Pos.3";
+    dup2.annotation = "Value";
+    dup2.data = {1, 2};
+    int64_t dupSource = store.insert(Matrix({dup0, dup1, dup2}));
+    PortBinding dupSrc;
+    dupSrc.portId = "src";
+    dupSrc.varName = "src";
+    dupSrc.mode = "matrix";
+    dupSrc.sourceMatrixId = dupSource;
+
+    Json dupParams = Json::object();
+    Json dupCols = Json::array();
+    dupCols.push(Json(std::string("Pos.2")));
+    dupCols.push(Json(std::string("Value")));
+    dupParams.set("columns", std::move(dupCols));
+    auto dupNode = nodes.createV2("builtin:summary", {dupSrc}, dupParams);
+    CHECK(dupNode.nodeId > 0);
+    nodes.computeNow(dupNode.nodeId);
+    auto dupDone = nodes.get(dupNode.nodeId);
+    Matrix dupTable;
+    CHECK(dupDone && dupDone->state == NodeState::Done &&
+          store.snapshot(dupDone->resultMatrixIds[0], &dupTable));
+    CHECK(dupTable.columnCount() == 2);
+    CHECK(dupTable.column(0).posName == "Pos.2");
+    CHECK(dupTable.column(1).posName == "Pos.3");
+
+    // Requesting the annotation still matches every column with that name (case-insensitive):
+    // "Batch" selects both Batch and batch.
+    Json bothParams = Json::object();
+    Json bothCols = Json::array();
+    bothCols.push(Json(std::string("Batch")));
+    bothParams.set("columns", std::move(bothCols));
+    auto bothNode = nodes.createV2("builtin:summary", {dupSrc}, bothParams);
+    CHECK(bothNode.nodeId > 0);
+    nodes.computeNow(bothNode.nodeId);
+    auto bothDone = nodes.get(bothNode.nodeId);
+    Matrix bothTable;
+    CHECK(bothDone && bothDone->state == NodeState::Done &&
+          store.snapshot(bothDone->resultMatrixIds[0], &bothTable));
+    CHECK(bothTable.columnCount() == 2);
+    CHECK(bothTable.column(0).posName == "Pos.1");
+    CHECK(bothTable.column(1).posName == "Pos.2");
+  }
+
   // ── a table whose columns have Chinese headers must be usable by its own labels ──
   // Regression for the card that could not compute ANYTHING on an annotated file: the
   // annotation did not tokenise and `Pos.1` missed because the position name had been

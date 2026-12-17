@@ -31,6 +31,7 @@ import { isFormulaCard, isMatrixCard, type CardModel } from '../types.ts';
 import { downloadText } from '../fileActions.ts';
 import {
   SUMMARY_STATS,
+  summaryColumnKeys,
   useTranslator,
   useWorkspace,
   type SummaryPanelEntry,
@@ -135,11 +136,14 @@ export function SummaryPanel({ card }: SummaryPanelProps) {
   const columnOptions = useMemo(() => {
     const options: Array<{ key: string; label: string }> = [];
     if (!sourceMatrix) return options;
+    // Same unique keys the store sends on the wire (duplicate annotations fall back to the
+    // posName so the checkboxes and params.columns name one column each).
+    const keys = summaryColumnKeys(sourceMatrix);
     for (let index = 0; index < sourceMatrix.columnCount(); index += 1) {
       if (sourceMatrix.isCategoricalColumn(index)) continue;
       const column = sourceMatrix.column(index);
       options.push({
-        key: column.annotation || column.posName,
+        key: keys[index],
         label: column.annotation ? `${column.posName} ${column.annotation}` : column.posName,
       });
     }

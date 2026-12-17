@@ -2567,17 +2567,44 @@ function summaryParams(
 }
 
 /**
- * The column keys a Summary node should read: every non-categorical column, spelled the way
- * the backend matches them (the annotation when present, else the posName). `null` when the
+ * One unique `params.columns` key per source column.
+ *
+ * The backend matches a requested name against a column's posName first and its annotation
+ * second (both case-insensitively), so a duplicate annotation (or one that differs only by
+ * case, or one equal to another column's posName) cannot be selected individually by that
+ * annotation. Those colliding columns switch to their posName, which is unique; every other
+ * column keeps its annotation so existing params spellings and decision §六 do not change.
+ */
+export function summaryColumnKeys(matrix: MatrixData): string[] {
+  const fold = (value: string): string =>
+    value.replace(/[A-Z]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) + 32));
+  const columns = matrix.columns().map((column) => ({
+    key: column.annotation || column.posName,
+    posName: column.posName,
+  }));
+  const posNames = new Set(columns.map((column) => fold(column.posName)));
+  const counts = new Map<string, number>();
+  for (const column of columns) {
+    const key = fold(column.key);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return columns.map((column) => {
+    const key = fold(column.key);
+    return (counts.get(key) ?? 0) > 1 || posNames.has(key) ? column.posName : column.key;
+  });
+}
+
+/**
+ * The column keys a Summary node should read: every non-categorical column. `null` when the
  * local matrix is unavailable (the caller then leaves `columns` out).
  */
 function summaryNumericColumns(matrix: MatrixData | undefined): string[] | null {
   if (!matrix) return null;
+  const keys = summaryColumnKeys(matrix);
   const names: string[] = [];
   for (let index = 0; index < matrix.columnCount(); index += 1) {
     if (matrix.isCategoricalColumn(index)) continue;
-    const column = matrix.column(index);
-    names.push(column.annotation || column.posName);
+    names.push(keys[index]);
   }
   return names;
 }

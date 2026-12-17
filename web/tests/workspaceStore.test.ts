@@ -2946,6 +2946,46 @@ describe('summary excludes categorical columns', () => {
     }
   });
 
+  it('addresses duplicate or case-colliding annotations by posName', async () => {
+    const spies = stubBackend();
+    try {
+      // Backend matching is case-insensitive and by annotation first; both "Batch" and
+      // "batch" would otherwise select both columns. Colliding keys switch to the posName,
+      // which the backend tries first, so each checkbox names exactly one column.
+      const mixed = matrix([[101, 201, 1.5], [102, 202, 2.5]], ['Batch', 'batch', 'Value']);
+      const cardId = store().addMatrixCard([{ name: 'collide.csv', matrix: mixed }]);
+      await tick();
+      store().setSummaryOpen(cardId, true);
+      store().computeSummary(cardId);
+      await flush();
+      await flush();
+      const create = spies[1].mock.calls.at(-1) as unknown as [
+        unknown,
+        { params: Record<string, unknown> },
+      ];
+      expect(create[1].params.columns).toEqual(['Pos.1', 'Pos.2', 'Value']);
+
+      const patchSpy = vi.spyOn(BackendClient.prototype, 'patchNode').mockResolvedValue({
+        ok: true,
+        nodeId: 700,
+        state: 'dirty',
+      });
+      try {
+        store().toggleSummaryColumn(cardId, 'Pos.1');
+        await flush();
+        const patch = patchSpy.mock.calls.at(-1) as unknown as [
+          number,
+          { params: Record<string, unknown> },
+        ];
+        expect(patch[1].params.columns).toEqual(['Pos.2', 'Value']);
+      } finally {
+        patchSpy.mockRestore();
+      }
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it('reports no numeric columns instead of asking the backend to summarise codes', async () => {
     const spies = stubBackend();
     try {

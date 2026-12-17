@@ -109,8 +109,10 @@ SummaryResult evaluateSummary(const std::vector<Column>& input, const Json& para
     auto keyOf = [](const Column& c) {
       return c.annotation.empty() ? c.posName : c.annotation;
     };
-    // First pass: every requested name must match at least one column.
-    std::unordered_set<std::string> wanted;
+    // A requested name matches a column's posName first, then its annotation. posName is
+    // unique, so the frontend can address one column when annotations collide (duplicate or
+    // case-variant names); sending the annotation keeps matching every column with it.
+    std::unordered_set<size_t> selected;
     for (const Json& item : columnsParam->items()) {
       if (!item.isString()) {
         result.errorCode = "badSignatureParams";
@@ -121,9 +123,17 @@ SummaryResult evaluateSummary(const std::vector<Column>& input, const Json& para
       const std::string key = toLower(name);
       bool found = false;
       for (size_t i = 0; i < input.size(); ++i) {
-        if (toLower(keyOf(input[i])) == key) {
+        if (toLower(input[i].posName) == key) {
           found = true;
-          break;
+          selected.insert(i);
+        }
+      }
+      if (!found) {
+        for (size_t i = 0; i < input.size(); ++i) {
+          if (toLower(keyOf(input[i])) == key) {
+            found = true;
+            selected.insert(i);
+          }
         }
       }
       if (!found) {
@@ -131,11 +141,10 @@ SummaryResult evaluateSummary(const std::vector<Column>& input, const Json& para
         result.errorName = name;  // the user's string, as given
         return result;
       }
-      wanted.insert(key);
     }
-    // Second pass: walk the input in order and keep the selected columns once each.
+    // Output order is input order, each column at most once, whatever the request order.
     for (size_t i = 0; i < input.size(); ++i) {
-      if (wanted.count(toLower(keyOf(input[i]))) != 0) chosen.push_back(i);
+      if (selected.count(i) != 0) chosen.push_back(i);
     }
   }
 

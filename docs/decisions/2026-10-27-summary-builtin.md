@@ -103,7 +103,7 @@ v2 已发布契约）。因此惰性是签名属性 `explicitCompute`，经 `GET
 | 参数 | 形态 | 默认 | 非法 |
 |---|---|---|---|
 | `stats` | `string[]`，目录 id | 全目录 | 目录外 id / 非数组 / 空数组 ⇒ `badSignatureParams{name}` |
-| `columns` | `string[]`，与列 `annotation` 大小写不敏感匹配；无表头列用 `posName` 匹配 | 全部列 | 未知名 ⇒ `unknownColumn{name}`；空数组 ⇒ `badSignatureParams{name:"columns"}` |
+| `columns` | `string[]`，按 `posName` 优先、`annotation` 次之大小写不敏感匹配（见 §十一） | 全部列 | 未知名 ⇒ `unknownColumn{name}`；空数组 ⇒ `badSignatureParams{name:"columns"}` |
 
 - `params.columns: []` 视为错误而非"0 列空表"：0 列矩阵在下游绑不上（端口解析直接
   `unknownColumn`），与其让错误在下游伪装成"输入缺失"，不如在源头拒绝。
@@ -126,7 +126,8 @@ v2 已发布契约）。因此惰性是签名属性 `explicitCompute`，经 `GET
 
 1. 行标签不可传输：行身份只有"目录顺序"一条腿，P2 直接渲染目录 id 原文（不做
    `formula.row.<id>` 那层 i18n）。
-2. `columns` 重名列取首个匹配：源矩阵两列同名 `A` 时，`params.columns:["A"]` 选第一列。
+2. ~~`columns` 重名列取首个匹配~~：原记录与实现不符——`params.columns:["A"]` 实际会选中
+   所有名为 `A`（含仅大小写不同）的列；单列寻址用 `posName`，见 §十一。
 3. 矩阵模式的 `QUANTILE` 无定义（与 `MOV`/`EMA` 同类的既有缺口：矩阵模式下落到恒等）。
    摘要走列模式，不受影响。
 4. 签名参数元数据未宣告：`/api/signatures` 目前不描述 `params` 的形状；P2 需要表单时
@@ -162,3 +163,20 @@ v2 已发布契约）。因此惰性是签名属性 `explicitCompute`，经 `GET
 默认行为与 §九 相同（全部非分类列），第一次计算后即可调整；切换列与切换统计量一样使
 节点变 `dirty`（`definitionChanged`），面板清空结果等「重算」。数值编码列仍不是分类列——
 图表、函数卡里它依旧是数值，真正的「显式分类标记」是另一项未做的能力。
+
+## 十一、2026-12-17 补记：列键用一个唯一名字，重名用 posName 消歧
+
+独立审计指出 §十 的统计列复选在 annotation 重复（或仅大小写不同、或与另一列 posName 相同）时
+会一次选中多列，后端 `wanted` 集合按小写合并，前端 Set 也只有一个键。修复分两端：
+
+- **后端**（`backend/src/summary.cpp`）：对每个请求名，先找 `posName` 大小写不敏感相等的列，
+  命中则只选这些列；否则再按「annotation，空则 posName」匹配，命中所有同名列。输出仍按输入
+  顺序、每列最多一次。发送 `"A"` 仍选择所有 annotation 为 `A` 的列；发送 `"Pos.2"` 只选择
+  第 2 列。未知名仍是 `unknownColumn`。
+- **前端**（`summaryColumnKeys`，`workspaceStore.ts` / `SummaryPanel.tsx`）：每列默认键 = annotation
+  （空则 posName）；若该键与另一列的键相同（忽略 ASCII 大小写）或等于任一列的 posName，该列改用
+  posName。无冲突的列仍发送 annotation，既有工作区与 §六 的写法不变。面板复选框和
+  `params.columns` 使用同一组键。
+- **测试**：`workspaceStore.test.ts` 的 Batch/batch/Value 用例断言首选键为 `Pos.1, Pos.2, Value`
+  并能只排除一列；`nodes_test.cpp` 用 `positions` 请求只返回目标列，用 annotation 请求仍返回
+  两列。协议形状、`stats` 语义与摘要数值口径均未变。
