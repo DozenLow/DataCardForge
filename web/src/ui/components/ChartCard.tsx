@@ -250,7 +250,7 @@ export function ChartCard({
       outliers: t('chart.outliers'),
       secondAxis: t('chart.secondAxis'),
       drawnOfTotal: (drawn, total) => t('chart.drawnOfTotal', { drawn, total }),
-      allRows: t('chart.fitAllRows'),
+      fitRange: t('chart.fitRange'),
       backendFit: t('chart.legend.backendFit'),
       confidenceBand: t('chart.legend.confidenceBand'),
       predictionBand: t('chart.legend.predictionBand'),
@@ -524,9 +524,20 @@ export function ChartCard({
       // untouched.
       const width = Math.ceil(container.clientWidth || 800);
       const height = Math.ceil(container.clientHeight || 600);
+      // The live instance holds the parts of the view that are not in `option`: the zoom
+      // window and which legend entries the user clicked off. Carry both into the render.
+      const liveOption = chart.getOption() as {
+        dataZoom?: Array<{ start?: number; end?: number }>;
+        legend?: Array<{ selected?: Record<string, boolean> }>;
+      };
       // A plain legend with every entry may need more rows than the card has; the layout
       // helper returns the taller export canvas instead of squeezing the plot to nothing.
-      const layout = withExportLegend(option, width, height);
+      const layout = withExportLegend(
+        option,
+        width,
+        height,
+        liveOption.legend?.[0]?.selected,
+      );
       const holder = document.createElement('div');
       holder.style.position = 'absolute';
       holder.style.left = '-10000px';
@@ -536,9 +547,6 @@ export function ChartCard({
       document.body.appendChild(holder);
       const temp = echarts.init(holder, undefined, { renderer: 'svg' });
       try {
-        const liveOption = chart.getOption() as {
-          dataZoom?: Array<{ start?: number; end?: number }>;
-        };
         const exportOption = layout.option;
         // Carry the live zoom window into the export render.
         const dataZoom = Array.isArray(exportOption.dataZoom)

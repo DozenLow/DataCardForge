@@ -270,4 +270,40 @@ describe('the fit panel', () => {
     expect(text).toContain('估不出来');
     expect(text).not.toContain('LOD=0');
   });
+
+  it('states the zoom/pan gesture and offers Reset zoom in the Axes popup', async () => {
+    const text = await mountFitPanel({
+      nodeId: 77,
+      resultMatrixIds: [101, 102],
+      state: 'done',
+      output: {
+        summary: {
+          n: 5,
+          r2: 0.9918,
+          slope: 2.2,
+          intercept: -0.4,
+          residualStandardError: 0.3651,
+          lod: 0.5477,
+          loq: 1.6598,
+        },
+        x: [1, 2, 3, 4, 5],
+        y: [2, 4, 6, 8, 11],
+        fitted: [1.8, 4, 6.2, 8.4, 10.6],
+        residual: [0.2, 0, -0.2, -0.4, 0.4],
+        standardizedResidual: [0.5, 0, -0.5, -1, 1],
+        confidenceLower: [1, 3, 5, 7, 9],
+        confidenceUpper: [2, 4, 7, 9, 11],
+        predictionLower: [0, 2, 4, 6, 8],
+        predictionUpper: [3, 5, 8, 10, 12],
+        qqTheoretical: [-1, -0.3, 0, 0.3, 1],
+        qqResidual: [-0.4, -0.2, 0, 0.2, 0.4],
+      },
+    });
+
+    // The wording is user-facing behavior: wheel zooms both axes, drag pans once zoomed,
+    // and full range has nothing to pan. It must live in the Axes popup with the reset.
+    expect(text).toContain('滚轮缩放两轴');
+    expect(text).toContain('放大后按住左键拖拽平移');
+    expect(text).toContain('重置缩放');
+  });
 });

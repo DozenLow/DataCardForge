@@ -702,6 +702,20 @@ body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  /* Same visible thin scrollbar as the summary/script-preview viewports: without it the
+     horizontal scroll affordance was practically invisible (persona retest 2026-12-17). */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.vtable__viewport::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.vtable__viewport::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
 }
 
 .vtable__canvas {
@@ -803,6 +817,11 @@ body {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
+  /* At the default 560px card the six menus plus the hint overflowed the body (which clips):
+     the Export button sat outside the card and could not be clicked (black-box QA,
+     2026-12-17). Wrapping lets the hint fall to a second row instead of hiding a control. */
+  flex-wrap: wrap;
+  row-gap: 2px;
   gap: 6px;
   padding: 4px 6px;
   background: var(--surface-alt);
@@ -842,11 +861,14 @@ body {
 }
 
 .chart-card__spacer {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .chart-card__hint {
   flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2418,11 +2440,20 @@ body {
 
 .summary-panel__table .summary-panel__corner {
   text-align: left;
+  /* The corner header stays with the sticky row labels when the table scrolls sideways;
+     otherwise the variable headers slide over "Statistic" and stop lining up with their
+     own data columns (persona retest 2026-12-17). It sits above the scrolling headers. */
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--surface-alt);
+  border-right: 1px solid var(--border);
 }
 
 .summary-panel__table tbody th {
   position: sticky;
   left: 0;
+  z-index: 2;
   background: var(--surface-alt);
   border-right: 1px solid var(--border);
   padding: 1px 6px;

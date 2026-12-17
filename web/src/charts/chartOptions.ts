@@ -105,8 +105,8 @@ export interface BuildContext {
     outliers: string;
     secondAxis: string;
     drawnOfTotal: (drawn: number, total: number) => string;
-    /** Suffix of the fit annotation: the fit covers every row, not the zoomed window. */
-    allRows?: string;
+    /** Suffix of the fit annotation: every valid point, not only the zoomed window. */
+    fitRange?: string;
     /** Legend name for the backend fit curve (the fit itself is computed server-side). */
     backendFit: string;
     /** Legend names for the two bands; they claim different things, so they never share one. */
@@ -519,7 +519,7 @@ function scatterSeries(context: BuildContext): SeriesOption[] {
       animation: false,
     });
     if (config.showFitLine && !config.analysis) {
-      const fit = fitOverlay(entry.points, entry.label, index, config, context?.strings.allRows);
+      const fit = fitOverlay(entry.points, entry.label, index, config, context?.strings.fitRange);
       if (fit) out.push(fit);
     }
   });
@@ -543,7 +543,7 @@ function regressionSeries(context: BuildContext): SeriesOption[] {
       animation: false,
     });
     if (!config.analysis) {
-      const fit = fitOverlay(entry.points, entry.label, index, config, context.strings.allRows);
+      const fit = fitOverlay(entry.points, entry.label, index, config, context.strings.fitRange);
       if (fit) out.push(fit);
     }
   });
@@ -592,7 +592,7 @@ function fitOverlay(
   label: string,
   index: number,
   config: ChartConfig,
-  allRows = 'all rows',
+  fitRange = 'all valid points',
 ): SeriesOption | null {
   const clean = points.filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
   if (clean.length < 2) return null;
@@ -619,12 +619,12 @@ function fitOverlay(
   // Six significant digits, trailing zeros dropped: four digits turned a real 0.9999958
   // into 1.0000 and a 2.50046 slope into 2.500, which personas with calibration curves
   // could not report, while exact fits should still read `2x+3`. The suffix states the
-  // fit's range: zooming the view never refits, so a zoomed chart must not read as a
-  // window fit.
+  // fit's range: every valid point, not the zoomed window — missing rows are skipped and
+  // n is the valid count, so (all valid points) is exact while (all rows) was not.
   const fitNumber = (value: number): string => String(Number(value.toPrecision(6)));
   const name =
     `${label} — fit y=${fitNumber(fit.slope)}x${sign}${fitNumber(Math.abs(fit.intercept))}, ` +
-    `R²=${fitNumber(fit.r2)}, n=${fit.n} (${allRows})`;
+    `R²=${fitNumber(fit.r2)}, n=${fit.n} (${fitRange})`;
 
   void config;
   return {
@@ -2124,7 +2124,8 @@ function buildComposedOption(context: BuildContext): EChartsOption {
     legendNames.push(...((panelOption.legend as { data?: string[] } | undefined)?.data ?? []));
 
     const counts = displayedPointCounts(panelContext, buildSeries(panelContext));
-    if (counts && counts.drawn < counts.total) {
+    const thinned = counts !== null && counts.drawn < counts.total;
+    if (counts && thinned) {
       graphics.push({
         type: 'text',
         left: `${rect.left + rect.width - 1}%`,
@@ -2136,6 +2137,31 @@ function buildComposedOption(context: BuildContext): EChartsOption {
           font: '10px sans-serif',
         },
         z: 100,
+      });
+    }
+    // B5 on composed charts: the single-grid builder prints each fit overlay's statistics;
+    // the composed path never copied them, so a 2-panel regression showed no slope/R² at
+    // all (the fit-line series names are silent and filtered out of the legend).
+    const panelFits = regressionFitNotes(panelSeries);
+    if (panelFits.length > 0) {
+      const fitText =
+        panelFits.length === 1
+          ? panelFits[0].slice(panelFits[0].indexOf('fit y='))
+          : panelFits.join('\n');
+      graphics.push({
+        type: 'text',
+        left: `${rect.left + rect.width - 1}%`,
+        top: `${rect.top + (thinned ? 4 : 2)}%`,
+        style: {
+          text: fitText,
+          textAlign: 'right',
+          fill: 'rgba(50,50,50,0.92)',
+          font: '10px sans-serif',
+          lineHeight: 13,
+          backgroundColor: 'rgba(255,255,255,0.72)',
+          padding: [2, 4],
+        },
+        z: 101,
       });
     }
   });
@@ -2186,6 +2212,7 @@ export function withExportLegend(
   option: EChartsOption,
   chartWidth: number,
   chartHeight = 0,
+  legendSelected?: Record<string, boolean>,
 ): ExportLegendLayout {
   const legend = option.legend as
     | {
@@ -2203,8 +2230,26 @@ export function withExportLegend(
   }
 
   const fontSize = legend.textStyle?.fontSize ?? 11;
-  const estimatedItemWidth = (name: string): number =>
-    25 + 5 + name.length * fontSize * 0.62 + 12;
+  // CJK glyphs are about one em wide, not 0.62: counting UTF-16 units with the Latin factor
+  // under-estimated the rows for 24 Chinese series names, so the wrapped export legend sat
+  // on the plot (found by the independent ECharts SSR probe). Wide code points (CJK and
+  // Hangul; the common wide ranges) are counted at a full em, Latin at 0.65 to stay
+  // conservative for capitals.
+  const estimatedItemWidth = (name: string): number => {
+    let textWidth = 0;
+    for (const character of name) {
+      const code = character.codePointAt(0) ?? 0;
+      const wide =
+        (code >= 0x1100 && code <= 0x115f) ||
+        (code >= 0x2e80 && code <= 0xa4cf) ||
+        (code >= 0xac00 && code <= 0xd7a3) ||
+        (code >= 0xf900 && code <= 0xfaff) ||
+        (code >= 0xff00 && code <= 0xff60) ||
+        (code >= 0x1f300 && code <= 0x1faff);
+      textWidth += wide ? fontSize : fontSize * 0.65;
+    }
+    return 25 + 5 + textWidth + 12;
+  };
   const available = Math.max(80, chartWidth - 32);
   let rows = 1;
   let used = 0;
@@ -2240,7 +2285,15 @@ export function withExportLegend(
   return {
     option: {
       ...option,
-      legend: { ...legend, type: 'plain', bottom: 6, data: [...names] },
+      legend: {
+        ...legend,
+        type: 'plain',
+        bottom: 6,
+        data: [...names],
+        // The export renders the built option, not the live SVG, so a series the user hid
+        // by clicking its legend entry would come back unless the selection is copied in.
+        ...(legendSelected ? { selected: { ...legendSelected } } : {}),
+      },
       grid: nextGrid,
     } as EChartsOption,
     height,

@@ -1406,9 +1406,67 @@ describe('regression fit annotation is visible on the chart (B5)', () => {
     expect(notes.length).toBeGreaterThan(0);
     expect(notes[0]).toMatch(/fit y=.*R²=.*n=\d+/);
   });
+
+  it('keeps six significant digits and names the fit range precisely', () => {
+    // x = 0.1..2.0, y follows 2.500463x + 1.2921 with a small deterministic wobble; the old
+    // four-digit format read R² as 1.0000 and the slope as 2.500, which calibration-curve
+    // users could not report (persona retest, 2026-12-17).
+    const xs = Array.from({ length: 20 }, (_, index) => (index + 1) / 10);
+    const ys = xs.map((x, index) => 2.500463 * x + 1.2921 + Math.sin(index + 1) * 0.004);
+    const option = buildOption(context('regression', [source('X', xs), source('Y', ys, 1)]));
+    const graphic = (option.graphic ?? []) as Array<{
+      elements?: Array<{ style?: { text?: string } }>;
+    }>;
+    const note = graphic
+      .flatMap((entry) => (entry.elements ?? []).map((element) => element.style?.text ?? ''))
+      .find((text) => text.includes('fit y='));
+    expect(note).toBeDefined();
+    // Six significant digits (not 2.500): at least five decimals on this slope.
+    expect(note).toMatch(/fit y=\d\.\d{5}x/);
+    expect(note).toMatch(/R²=\d\.\d{6}/);
+    // Missing values are skipped, so the range is "valid points", never "all rows".
+    expect(note).toContain('(all valid points)');
+  });
 });
 
 describe('chart zoom/pan affordances (B4)', () => {
+  it('prints the fit notes on composed regression panels too', () => {
+    const sources = [
+      source('X A', [0, 1, 2, 3]),
+      source('Y A', [3.1, 4.2, 4.8, 6.1], 1),
+      source('X B', [100, 150, 200, 250], 2),
+      source('Y B', [6, 6.9, 8.2, 9.1], 3),
+    ];
+    const refs = (indices: number[]) =>
+      indices.map((index) => ({
+        matrixId: sources[index].matrixId,
+        columnIndex: sources[index].columnIndex,
+      }));
+    const option = buildOption(
+      context('regression', sources, {
+        composition: {
+          columns: 2,
+          shareXTicks: false,
+          shareXRange: false,
+          panels: [
+            { id: 'a', label: 'A', type: 'regression', sources: refs([0, 1]) },
+            { id: 'b', label: 'B', type: 'regression', sources: refs([2, 3]) },
+          ],
+        },
+      }),
+    );
+    const graphic = (option.graphic ?? []) as Array<{
+      elements?: Array<{ style?: { text?: string } }>;
+    }>;
+    const notes = graphic.flatMap((entry) =>
+      (entry.elements ?? [])
+        .map((element) => element.style?.text ?? '')
+        .filter((text) => text.includes('fit y=')),
+    );
+    expect(notes).toHaveLength(2);
+    expect(notes.every((text) => /n=\d+ \(all valid points\)/.test(text))).toBe(true);
+  });
+
   it('keeps inside dataZoom drag-pan enabled and wheel zoom-only', () => {
     const option = buildOption(
       context('regression', [source('X', ramp), source('Y', wave)]),
@@ -1425,6 +1483,21 @@ describe('chart zoom/pan affordances (B4)', () => {
 });
 
 describe('chart export legend (E1)', () => {
+  it('reserves enough rows for wide CJK legend labels', () => {
+    const ramp = Array.from({ length: 6 }, (_, i) => i + 1);
+    // 24 Chinese series names: UTF-16 length alone under-counted the wrapped rows and the
+    // top legend row landed on the x-axis (independent SSR probe, 2026-12-17).
+    const sources = Array.from({ length: 24 }, (_, i) =>
+      source(`温度传感器通道${i + 1}`, ramp),
+    );
+    const option = buildOption(context('line', sources));
+    const { option: exported, height } = withExportLegend(option, 760, 400);
+    const grid = exported.grid as { bottom?: number };
+    // Actual ECharts layout needs 5 rows: 5*(11+10)+6 + 18 = 129.
+    expect(grid.bottom).toBeGreaterThanOrEqual(129);
+    expect(height).toBeGreaterThanOrEqual(32 + 120 + 129);
+  });
+
   it('replaces the scrolling legend with a plain one holding every entry', () => {
     const ramp = Array.from({ length: 10 }, (_, i) => i + 1);
     const sources = Array.from({ length: 12 }, (_, i) => source(`series ${i + 1}`, ramp));
@@ -1433,10 +1506,18 @@ describe('chart export legend (E1)', () => {
     expect(legend.type).toBe('scroll');
     expect(legend.data).toHaveLength(12);
 
-    const { option: exported, height } = withExportLegend(option, 360, 200);
-    const exportLegend = exported.legend as { type?: string; data?: string[] };
+    const { option: exported, height } = withExportLegend(option, 360, 200, {
+      'series 2': false,
+    });
+    const exportLegend = exported.legend as {
+      type?: string;
+      data?: string[];
+      selected?: Record<string, boolean>;
+    };
     expect(exportLegend.type).toBe('plain');
     expect(exportLegend.data).toEqual(legend.data);
+    // A series hidden via the live legend must stay hidden in the export.
+    expect(exportLegend.selected).toEqual({ 'series 2': false });
     // The roomy bottom margin leaves space for the wrapped rows, and the canvas grows
     // instead of letting a 12-row legend squeeze the plot to nothing.
     const grid = exported.grid as { bottom?: number };
