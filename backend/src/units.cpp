@@ -1278,7 +1278,13 @@ UnitResolution resolveUnit(const std::string& annotation) {
     const Suffix span{inner, lead + bracket.innerStart, lead + bracket.innerStart + bracket.innerLength};
     // An explicit bracket may be a registered spelling that contains an operator
     // (`[r/min]` → rpm); consult spellings before composing atoms, like the tail path.
-    const std::vector<const Entry*> direct = lookupSpelling(normalizeUnitToken(inner));
+    // Semantic collisions (`ms`, `mm`, `mw`, `ph`) still go through the ambiguity list
+    // first: the exact spelling map is first-wins and would silently pick one reading.
+    const std::string normalizedInner = normalizeUnitToken(inner);
+    std::vector<const Entry*> direct;
+    if (ambiguousTokens().count(foldAscii(normalizedInner)) == 0) {
+      direct = lookupSpelling(normalizedInner);
+    }
     if (direct.size() == 1) {
       fromBracket = makeRecognized(*direct[0], inner, span);
       hasBracket = true;
@@ -1347,6 +1353,19 @@ UnitResolution resolveUnit(const std::string& annotation) {
         UnitResolution guard;
         if (guardResolution(lastDroppedRun, lastDroppedSpan, &guard)) {
           if (!hasBracket) return guard;
+          if (fromBracket.state == UnitState::Ambiguous) {
+            // The bracket itself has several readings; keep the guard's readings too.
+            std::vector<UnitCandidate> reads = guard.candidates;
+            for (const UnitCandidate& candidate : fromBracket.candidates) {
+              bool present = false;
+              for (const UnitCandidate& entry : reads) {
+                if (entry.unit == candidate.unit) present = true;
+              }
+              if (!present) reads.push_back(candidate);
+            }
+            const Suffix whole{text, lead, lead + text.size()};
+            return makeAmbiguousCandidates(text, whole, reads);
+          }
           if (fromBracket.state != UnitState::Recognized) return fromBracket;
           // The bracket names one of the guarded readings → it confirms that reading.
           bool confirms = false;

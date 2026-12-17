@@ -936,8 +936,13 @@ export function resolveUnit(annotation: string): UnitResolution {
       };
       // An explicit bracket may be a registered spelling that contains an operator
       // (`[r/min]` → rpm). Consult spellings before composing atoms, exactly like the tail
-      // token path, so such an alias is never silently dropped.
-      const direct = lookupSpelling(normalizeToken(inner));
+      // token path, so such an alias is never silently dropped. Semantic collisions
+      // (`ms`, `mm`, `mw`, `ph`) must still go through the ambiguity list first: the EXACT
+      // spelling map is first-wins, so a direct hit would silently pick one reading.
+      const normalizedInner = normalizeToken(inner);
+      const direct = AMBIGUOUS_TOKENS.has(foldCase(normalizedInner))
+        ? []
+        : lookupSpelling(normalizedInner);
       if (direct.length === 1) fromBracket = recognized(direct[0], inner, span);
       else if (direct.length > 1) fromBracket = ambiguous(inner, span, direct);
       else {
@@ -995,6 +1000,23 @@ export function resolveUnit(annotation: string): UnitResolution {
         const guard = guardResolution(lastDropped.run, lastDropped.span);
         if (guard) {
           if (!fromBracket) return guard;
+          if (fromBracket.state === 'ambiguous') {
+            // The bracket itself has several readings; keep the guard's readings too
+            // instead of dropping them (the conflict rule must hold for both ambiguous
+            // inputs, not only a recognised bracket).
+            const reads: UnitCandidate[] = [...guard.candidates];
+            for (const candidate of fromBracket.candidates) {
+              if (!reads.some((entry) => entry.unit === candidate.unit)) {
+                reads.push({ ...candidate });
+              }
+            }
+            return ambiguousCandidates(
+              text,
+              { token: text, start: lead, end: lead + text.length },
+              reads,
+              'conflict',
+            );
+          }
           if (fromBracket.state !== 'recognized') return fromBracket;
           // The bracket names one of the guarded readings → it confirms that reading.
           if (guard.candidates.some((candidate) => candidate.unit === fromBracket.unit)) {

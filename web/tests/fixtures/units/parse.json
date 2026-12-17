@@ -657,6 +657,35 @@
       "state": "recognized",
       "unit": "rpm",
       "scalar": true
+    },
+    {
+      "annotation": "Velocity_[ms]",
+      "state": "ambiguous",
+      "token": "ms",
+      "candidates": [
+        "ms",
+        "m/s"
+      ]
+    },
+    {
+      "annotation": "length_[mm]",
+      "state": "ambiguous",
+      "token": "mm",
+      "candidates": [
+        "mm",
+        "mM"
+      ]
+    },
+    {
+      "annotation": "Conc_mg_mL (Mpa)",
+      "state": "ambiguous",
+      "token": "Conc_mg_mL (Mpa)",
+      "candidates": [
+        "mg/mL",
+        "mg·mL",
+        "mPa",
+        "MPa"
+      ]
     }
   ]
 }
