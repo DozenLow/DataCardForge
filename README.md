@@ -501,22 +501,15 @@ only and refuses path traversal (an out-of-root probe returns 404 rather than fa
 > [issues](https://github.com/DozenLow/DataCardForge/issues).
 
 - Canvas minimap and zoom shortcuts (reusing the resetView framing computation)
-- Windowed data source for VirtualTable: large matrices fetch by visible-row window instead of loading whole
 - Data **editing** (non-file-backed cards: double-click edit + formula evaluation)
 - Bidirectional connection highlighting (a single line currently shows only one of red/blue)
 - Card polish: unified styling, spacing, palette and typography
 - Conditional filter card: slice a matrix by row/column predicates before feeding a function card
 - Extension card (ExtensionCard): a quick-parameter + live-preview panel attached to a parent card,
   created and closed with it — solving "parameters scattered across many cards"
-- Summary panel (`builtin:summary`): descriptive statistics on any card, computed **only on request**;
-  the payload is an ordinary matrix (rows = statistics, columns = variables). First batch of 12
-  statistics and their definitions in the
-  [decision record](docs/decisions/2026-10-27-summary-builtin.md)
 - Implicit equation solving: extract B from A=B when B cannot be analytically isolated (a known
   limitation of the single-formula design)
 - More smoothing modes; smoothing wired into formula/function cards
-- Parallel execution of multiple function cards: backend scheduler + job ID + cancellation +
-  out-of-order completion
 - WebSocket upgrade: replace long polling with a persistent connection to cut state-push latency
 
 ## Direction-simulation personas (dev aid)
