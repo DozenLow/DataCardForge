@@ -14,6 +14,7 @@ import {
   buildSeries,
   CHART_DISPLAY_POINT_LIMIT,
   computeBounds,
+  withExportLegend,
   type BuildContext,
 } from '../src/charts/chartOptions.ts';
 import {
@@ -1420,5 +1421,26 @@ describe('chart zoom/pan affordances (B4)', () => {
       expect(zoom.zoomOnMouseWheel).toBe(true);
       expect(zoom.moveOnMouseWheel).toBe(false);
     }
+  });
+});
+
+describe('chart export legend (E1)', () => {
+  it('replaces the scrolling legend with a plain one holding every entry', () => {
+    const ramp = Array.from({ length: 10 }, (_, i) => i + 1);
+    const sources = Array.from({ length: 12 }, (_, i) => source(`series ${i + 1}`, ramp));
+    const option = buildOption(context('line', sources));
+    const legend = option.legend as { type?: string; data?: string[] };
+    expect(legend.type).toBe('scroll');
+    expect(legend.data).toHaveLength(12);
+
+    const exported = withExportLegend(option, 360);
+    const exportLegend = exported.legend as { type?: string; data?: string[] };
+    expect(exportLegend.type).toBe('plain');
+    expect(exportLegend.data).toEqual(legend.data);
+    // The roomy bottom margin leaves space for the wrapped rows.
+    const grid = exported.grid as { bottom?: number };
+    expect(grid.bottom).toBeGreaterThan((option.grid as { bottom?: number }).bottom ?? 0);
+    // Pure: the live option keeps its scrolling legend.
+    expect((option.legend as { type?: string }).type).toBe('scroll');
   });
 });

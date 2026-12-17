@@ -30,7 +30,12 @@ import {
   EXPORT_FORMATS,
   chartTypeDef,
 } from '../../charts/chartTypes.ts';
-import { buildOption, ZOOM_COMPONENT_IDS, type BuildContext } from '../../charts/chartOptions.ts';
+import {
+  buildOption,
+  withExportLegend,
+  ZOOM_COMPONENT_IDS,
+  type BuildContext,
+} from '../../charts/chartOptions.ts';
 import {
   isDrawable,
   minimumColumnsForConfig,
@@ -510,10 +515,38 @@ export function ChartCard({
   const handleExport = useCallback(
     async (type: ExportType) => {
       const container = containerRef.current;
-      if (!container) return;
       setPanel(null);
+      if (!container || !echarts || !chart || !option) return;
+      // Export from a private offscreen instance: the legend is switched to the plain
+      // (all entries visible) form so the interactive pager is never part of the file and
+      // entries it hid come back (E1). The live chart, its zoom and its scroll legend stay
+      // untouched.
+      const width = Math.ceil(container.clientWidth || 800);
+      const height = Math.ceil(container.clientHeight || 600);
+      const holder = document.createElement('div');
+      holder.style.position = 'absolute';
+      holder.style.left = '-10000px';
+      holder.style.top = '0';
+      holder.style.width = `${width}px`;
+      holder.style.height = `${height}px`;
+      document.body.appendChild(holder);
+      const temp = echarts.init(holder, undefined, { renderer: 'svg' });
       try {
-        const result = await exportChart(container, type, {
+        const liveOption = chart.getOption() as {
+          dataZoom?: Array<{ start?: number; end?: number }>;
+        };
+        const exportOption = withExportLegend(option, width);
+        // Carry the live zoom window into the export render.
+        const dataZoom = Array.isArray(exportOption.dataZoom)
+          ? exportOption.dataZoom.map((zoom, index) => {
+              const live = liveOption.dataZoom?.[index];
+              return live && typeof live.start === 'number' && typeof live.end === 'number'
+                ? { ...(zoom as Record<string, unknown>), start: live.start, end: live.end }
+                : zoom;
+            })
+          : exportOption.dataZoom;
+        temp.setOption({ ...exportOption, dataZoom } as never, { notMerge: true });
+        const result = await exportChart(holder, type, {
           name: exportBaseName(card),
           pixelRatio,
           background: '#ffffff',
@@ -532,9 +565,12 @@ export function ChartCard({
         showToast('error', t('status.exportFailed', {
           error: error instanceof Error ? error.message : String(error),
         }));
+      } finally {
+        temp.dispose();
+        holder.remove();
       }
     },
-    [card, pixelRatio, showToast, t],
+    [card, chart, echarts, option, pixelRatio, showToast, t],
   );
 
   // ── source columns ─────────────────────────────────────────────────────

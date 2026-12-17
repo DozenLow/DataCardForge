@@ -2155,6 +2155,59 @@ function buildComposedOption(context: BuildContext): EChartsOption {
   };
 }
 
+/**
+ * E1: an export must neither draw the interactive legend pager (`‹ 1/3 ›`) nor lose the
+ * entries it hides. Return a copy of the option whose legend is a plain (wrapping) legend
+ * holding every entry, with the grid's bottom margin grown to fit its rows. The live chart
+ * keeps its scrolling legend; the caller renders this copy into an offscreen instance.
+ */
+export function withExportLegend(option: EChartsOption, chartWidth: number): EChartsOption {
+  const legend = option.legend as
+    | {
+        type?: string;
+        data?: unknown[];
+        bottom?: unknown;
+        textStyle?: { fontSize?: number };
+      }
+    | undefined;
+  const names = Array.isArray(legend?.data)
+    ? legend.data.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+  if (!legend || legend.type !== 'scroll' || names.length === 0) return option;
+
+  const fontSize = legend.textStyle?.fontSize ?? 11;
+  const estimatedItemWidth = (name: string): number =>
+    25 + 5 + name.length * fontSize * 0.62 + 12;
+  const available = Math.max(80, chartWidth - 32);
+  let rows = 1;
+  let used = 0;
+  for (const name of names) {
+    const width = estimatedItemWidth(name);
+    if (used > 0 && used + width > available) {
+      rows += 1;
+      used = width;
+    } else {
+      used += width;
+    }
+  }
+  const legendHeight = rows * (fontSize + 10) + 6;
+
+  const grid = option.grid as { bottom?: unknown } | Array<{ bottom?: unknown }> | undefined;
+  const nextGrid =
+    grid && !Array.isArray(grid)
+      ? {
+          ...grid,
+          bottom: Math.max(typeof grid.bottom === 'number' ? grid.bottom : 80, legendHeight + 18),
+        }
+      : grid;
+
+  return {
+    ...option,
+    legend: { ...legend, type: 'plain', bottom: 6, data: [...names] },
+    grid: nextGrid,
+  } as EChartsOption;
+}
+
 function displayedPointCounts(
   context: BuildContext,
   series: SeriesOption[],
