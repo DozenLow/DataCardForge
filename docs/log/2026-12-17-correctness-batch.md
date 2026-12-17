@@ -37,12 +37,16 @@
 - `npm run typecheck`：通过
 - `vitest`：76 文件，1566 passed / 28 skipped（1594）
 - `ctest`：46 项全部通过（`units_resolver` 读共享夹具）
-- `docs-check`：69 篇 docs / 11 篇根目录文档 / 6 张图，全绿
+- `docs-check`：70 篇 docs / 11 篇根目录文档 / 6 张图，全绿
 - archify code analysis：error 0、warning 38（ChartCard 复杂度 206 上升为主要新增项）
 - 浏览器：09/12/13/14 夹具与 07 回归、24 通道导出均实测；截图与探针在仓库外 `work/glance/`（不入库）
 
 ## 收尾
 
-- 收尾提交后重建 `backend/build/dc_backend` 并重启 `datacardforge-backend`，复验 `/api/hello` 的 build 与
-  HEAD 一致、单位换算卡 `µg/mL → mg/L` 可用；该步需要提权，按用户要求后移到收尾。
+- 收尾：`scripts/build-backend.sh` 已把 `backend/build/dc_backend` 重建到 `3e8d84f`；因用户休息期间
+  不执行提权操作，常驻的 `datacardforge-backend` 尚未重启（`/api/hello` 仍报 `439d98b`）。已用同版本
+  二进制在 37998 端口起临时实例验证：`/api/hello` build=`3e8d84f`，`builtin:unit-convert` 的
+  `µg/mL → mg/L` 成功（1/2/3 保持不变，1 µg/mL = 1 mg/L），结果列注解改写为 `QC_Conc_mg/L`；
+  验证后临时实例已停止。重启常驻服务的命令（需用户批准/执行）：
+  `XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus systemctl --user restart datacardforge-backend`。
 - 待办（RESUME）：push 待用户批准；远端等价分支清理；`STATE.md`/`AGENTS.md` 更新（本地不入库）。
