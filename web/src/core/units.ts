@@ -46,6 +46,12 @@ export interface UnitResolution {
   readonly scalar: boolean;
   readonly dimension: string | null;
   readonly factor: number | null;
+  /**
+   * Why the resolver asked instead of answering (UI hint only): `compound` — a dropped
+   * multi-token run (`ug_mL`) with the two readings offered; `conflict` — the suffix and
+   * the bracket state two different units. Absent for ordinary token collisions.
+   */
+  readonly hint?: 'compound' | 'conflict';
 }
 
 interface Entry extends UnitCandidate {
@@ -85,7 +91,7 @@ interface BaseDef {
 
 const BASES: readonly BaseDef[] = [
   { symbol: 'm', dimension: 'length', factor: 1, prefixes: ['n', 'µ', 'm', 'c', 'k', 'M'] },
-  { symbol: 'g', dimension: 'mass', factor: 1e-3, prefixes: ['µ', 'm', 'k'] },
+  { symbol: 'g', dimension: 'mass', factor: 1e-3, prefixes: ['µ', 'm', 'k', 'n'] },
   { symbol: 's', dimension: 'time', factor: 1, prefixes: ['n', 'µ', 'm', 'k', 'M'] },
   { symbol: 'A', dimension: 'current', factor: 1, prefixes: ['µ', 'm', 'k'] },
   { symbol: 'V', dimension: 'voltage', factor: 1, prefixes: ['µ', 'm', 'k'] },
@@ -176,6 +182,7 @@ const EXTRAS: readonly ExtraDef[] = [
   },
   { unit: 'N·m', dimension: 'torque', factor: 1, scalar: true, spellings: ['N·m', 'N_m', 'Nm'] },
   { unit: 'A·h', dimension: 'charge', factor: 3600, scalar: true, spellings: ['A·h', 'Ah', 'AH'] },
+  { unit: 'mAh', dimension: 'charge', factor: 3.6, scalar: true, spellings: ['mAh', 'mah'] },
   { unit: 'kWh', dimension: 'energy', factor: 3.6e6, scalar: true, spellings: ['kWh'] },
   {
     unit: 'kWh/m²',
@@ -199,6 +206,13 @@ const EXTRAS: readonly ExtraDef[] = [
     spellings: ['mg/L', 'mg_l'],
   },
   {
+    unit: 'µg/mL',
+    dimension: 'mass_concentration',
+    factor: 1e-3,
+    scalar: true,
+    spellings: ['µg/mL', 'ug/mL', 'ug_ml'],
+  },
+  {
     unit: 'µg/m³',
     dimension: 'mass_concentration',
     factor: 1e-9,
@@ -220,6 +234,16 @@ const EXTRAS: readonly ExtraDef[] = [
   { unit: 'kUSD', dimension: 'currency_usd', factor: 1e3, scalar: true, spellings: ['kUSD', 'kusd'] },
   // Opaque: readable label, no conversion, no algebra.
   { unit: 'AU', dimension: null, factor: null, scalar: false, spellings: ['AU', 'au'] },
+  { unit: 'mAU', dimension: null, factor: null, scalar: false, spellings: ['mAU', 'mau'] },
+  {
+    unit: 'mAU·s',
+    dimension: null,
+    factor: null,
+    scalar: false,
+    spellings: ['mAU·s', 'mAU_s', 'mau·s', 'mau_s'],
+  },
+  { unit: 'Ω', dimension: 'resistance', factor: 1, scalar: true, spellings: ['Ω', 'ohm'] },
+  { unit: 'kΩ', dimension: 'resistance', factor: 1e3, scalar: true, spellings: ['kΩ', 'kohm'] },
   // Non-scalar: affine / logarithmic / empirical scales — the v1 decision keeps them as labels.
   {
     unit: '°C',
@@ -253,6 +277,17 @@ for (const extra of EXTRAS) {
   });
 }
 
+// Dimensionless unity (`[1]`, `[-]`, `1` inside a unit expression). It has no suffix
+// spelling on purpose: a trailing `_1` is a column counter, never a unit (v1 rule).
+const DIMENSIONLESS: Entry = {
+  unit: '1',
+  dimension: 'dimensionless',
+  factor: 1,
+  scalar: true,
+  spellings: [],
+};
+entries.push(DIMENSIONLESS);
+
 const EXACT: ReadonlyMap<string, Entry> = (() => {
   const map = new Map<string, Entry>();
   for (const entry of entries) {
@@ -284,9 +319,13 @@ const BY_UNIT: ReadonlyMap<string, Entry> = (() => {
   return map;
 })();
 
-/** The registry entry for a canonical unit string, or `null` when it is not registered. */
-export function candidateByUnit(unit: string): UnitCandidate | null {
-  return BY_UNIT.get(unit) ?? null;
+function candidateOf(entry: Entry): UnitCandidate {
+  return {
+    unit: entry.unit,
+    dimension: entry.dimension,
+    factor: entry.factor,
+    scalar: entry.scalar,
+  };
 }
 
 /**
@@ -328,40 +367,341 @@ interface Suffix {
   readonly end: number;
 }
 
+// ── Composite unit expressions (decision 2026-12-17) ──────────────────────────────────
+//
+// An author may write an operator in a unit slot: `浓度_[ug/mL]`, `Conc_ug/mL`,
+// `Accel_m/s2`, `面积_m^2`. Operators are the only way to state multiply/divide, because
+// `_` is a word boundary and was historically used for BOTH (`m_s` = m/s, `N_m` = N·m), so
+// a resolver that reads `_` as an operator is a coin flip. See the decision record for the
+// grammar; the two rules that are easy to get wrong:
+//   · the spelling fold that maps operators to `_` is only for legacy runs — an expression
+//     run is parsed by its operators, never folded (`m·s` must not become `m_s` → m/s);
+//   · folded collisions (mm, ms, ph) remain ambiguous inside expressions; single ASCII
+//     letters do NOT (position is evidence there: `m/s` means metre per second).
+const SUPERSCRIPT_TO_ASCII: Readonly<Record<string, string>> = {
+  '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4',
+  '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+  '⁻': '-', '⁺': '+',
+};
+
+const SUPERSCRIPT_CHARS = new Set(Object.keys(SUPERSCRIPT_TO_ASCII));
+
+/** Characters that mark a run as an expression (rather than a legacy `_` spelling). */
+const EXPRESSION_MARKERS = /[/·*×^⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]/;
+
 /**
- * Candidate unit suffixes of one annotation, longest first.
- *
- * `vibration_mm_s` offers `mm_s` before `s`; the bracket form (`压力 (MPa)`) is tried after
- * every underscore suffix so `压力_MPa (bar)` cannot silently read as `bar`.
+ * Spelling fold for LEGACY runs only: maps the ways people type the same unit spelling
+ * onto one key (`mg·L⁻¹`, `mg/L`, `mg_l` → `mg_l`; `µg/m³`, `ug/m3`, `ug_m3` → `ug_m3`).
+ * Never applied to a run with an operator: `m·s` would fold into `m_s`, which is the
+ * registered division `m/s` — the exact silent wrong reading this grammar exists to stop.
  */
-function suffixes(annotation: string): Suffix[] {
-  const out: Suffix[] = [];
+function foldKey(raw: string): string {
+  let folded = raw.replace(/\s+/g, '').replace(/\u03bc/g, '\u00b5');
+  folded = [...folded].map((ch) => SUPERSCRIPT_TO_ASCII[ch] ?? ch).join('');
+  folded = folded.replace(/\^/g, '').replace(/[·*×/]/g, '_');
+  return folded.toLowerCase();
+}
 
-  const parts: Array<{ text: string; start: number }> = [];
-  let start = 0;
-  for (let i = 0; i <= annotation.length; i += 1) {
-    if (i === annotation.length || annotation[i] === '_') {
-      parts.push({ text: annotation.slice(start, i), start });
-      start = i + 1;
+/** Folded-key bucket index, built from every registered spelling (legacy lookup only). */
+let keyedIndexCache: ReadonlyMap<string, readonly Entry[]> | null = null;
+function keyedIndex(): ReadonlyMap<string, readonly Entry[]> {
+  if (keyedIndexCache) return keyedIndexCache;
+  const map = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    for (const spelling of entry.spellings) {
+      const key = foldKey(spelling);
+      if (key === '') continue;
+      const bucket = map.get(key);
+      if (!bucket) map.set(key, [entry]);
+      else if (!bucket.includes(entry)) bucket.push(entry);
     }
   }
-  for (let count = parts.length - 1; count >= 1; count -= 1) {
-    const from = parts.length - count;
-    const token = parts.slice(from).map((part) => part.text).join('_');
-    out.push({ token, start: parts[from].start, end: annotation.length });
-  }
+  keyedIndexCache = map;
+  return map;
+}
 
-  const bracket = BRACKET_SUFFIX.exec(annotation);
-  if (bracket) {
-    const inner = bracket[1] ?? '';
-    const offset = bracket[0].indexOf(inner);
-    if (inner !== '' && offset >= 0) {
-      const base = annotation.length - bracket[0].length;
-      out.push({ token: inner, start: base + offset, end: base + offset + inner.length });
+interface ParsedFactor {
+  readonly entry: Entry;
+  readonly exponent: number;
+}
+
+interface ParsedUnitExpression {
+  /** Factors in written order; denominator factors already carry negative exponents. */
+  readonly factors: readonly ParsedFactor[];
+  /** How many factors were written after `/` (they are the trailing factors). */
+  readonly denominatorCount: number;
+  readonly usedDivision: boolean;
+}
+
+type ExpressionParse =
+  | { readonly kind: 'ok'; readonly expression: ParsedUnitExpression }
+  | { readonly kind: 'ambiguous'; readonly entries: readonly Entry[] }
+  | { readonly kind: 'invalid' };
+
+type AtomOutcome =
+  | { readonly kind: 'entry'; readonly entry: Entry }
+  | { readonly kind: 'ambiguous'; readonly entries: readonly Entry[] }
+  | { readonly kind: 'none' };
+
+function exponentSuffix(exponent: number): string {
+  if (exponent === 1) return '';
+  if (exponent === 2) return '²';
+  if (exponent === 3) return '³';
+  if (exponent === -1) return '⁻¹';
+  if (exponent === -2) return '⁻²';
+  if (exponent === -3) return '⁻³';
+  return `^${exponent}`;
+}
+
+/** Split a trailing superscript run (`m⁻¹`, `s²`) off an atom. */
+function superscriptExponent(token: string): { base: string; exponent: number } | null {
+  let index = token.length;
+  while (index > 0 && SUPERSCRIPT_CHARS.has(token[index - 1])) index -= 1;
+  if (index === token.length) return null;
+  let digits = '';
+  for (const ch of token.slice(index)) digits += SUPERSCRIPT_TO_ASCII[ch];
+  if (!/^[+-]?\d+$/.test(digits)) return null;
+  return { base: token.slice(0, index), exponent: Number(digits) };
+}
+
+/** Split `m^2`, `s^-1`, `m^+2` off an atom. */
+function caretExponent(token: string): { base: string; exponent: number } | null {
+  const match = /^(.*?)\^([+-]?\d+)$/.exec(token);
+  if (!match) return null;
+  return { base: match[1], exponent: Number(match[2]) };
+}
+
+/** Split a bare trailing integer (`m2`) — allowed only inside an expression. */
+function bareExponent(token: string): { base: string; exponent: number } | null {
+  const match = /^(.*?)(\d+)$/.exec(token);
+  if (!match || match[1] === '') return null;
+  return { base: match[1], exponent: Number(match[2]) };
+}
+
+/**
+ * Resolve one atom INSIDE a unit expression.
+ *
+ * Position is the evidence here, so the single-letter-ambiguity rule of suffix tokens does
+ * not apply (`m/s` is metre per second). Semantic collisions (`ms`, `mm`, `mw`, `ph`) stay
+ * ambiguous, and exact spelling wins over case folding (`Nm` ≠ `nm`).
+ */
+function resolveExpressionAtom(token: string): AtomOutcome {
+  if (token === '1' || token === '-' || token === '–' || token === '—') {
+    return { kind: 'entry', entry: DIMENSIONLESS };
+  }
+  const normalized = normalizeToken(token);
+  const override = AMBIGUOUS_TOKENS.get(normalized.toLowerCase());
+  if (override) {
+    const found: Entry[] = [];
+    for (const unit of override) {
+      const entry = BY_UNIT.get(unit);
+      if (entry) found.push(entry);
+    }
+    return { kind: 'ambiguous', entries: found };
+  }
+  const exact = EXACT.get(normalized);
+  if (exact) return { kind: 'entry', entry: exact };
+  const folded = FOLDED.get(normalized.toLowerCase()) ?? [];
+  if (folded.length === 1) return { kind: 'entry', entry: folded[0] };
+  if (folded.length > 1) return { kind: 'ambiguous', entries: folded };
+  return { kind: 'none' };
+}
+
+type FactorParse =
+  | { readonly entry: Entry; readonly exponent: number }
+  | { readonly ambiguous: readonly Entry[] }
+  | null;
+
+function parseExpressionFactor(token: string): FactorParse {
+  if (token === '') return null;
+  let base = token;
+  let exponent = 1;
+  if (token === '1' || token === '-' || token === '–' || token === '—') {
+    // handled by resolveExpressionAtom below with exponent 1
+  } else {
+    const sup = superscriptExponent(token);
+    const caret = sup ? null : caretExponent(token);
+    const bare = sup || caret ? null : bareExponent(token);
+    const split = sup ?? caret ?? bare;
+    if (split) {
+      base = split.base;
+      exponent = split.exponent;
     }
   }
+  if (exponent === 0) return null;
+  const atom = resolveExpressionAtom(base);
+  if (atom.kind === 'none') return null;
+  if (atom.kind === 'ambiguous') return { ambiguous: atom.entries };
+  return { entry: atom.entry, exponent };
+}
 
-  return out;
+type SideParse =
+  | { readonly factors: Array<{ entry: Entry; exponent: number }> }
+  | { readonly ambiguous: readonly Entry[] }
+  | null;
+
+function parseExpressionSide(side: string): SideParse {
+  if (side === '') return null;
+  const tokens = side.split(/[·*×]/);
+  if (tokens.some((token) => token === '')) return null;
+  const factors: Array<{ entry: Entry; exponent: number }> = [];
+  for (const token of tokens) {
+    const factor = parseExpressionFactor(token);
+    if (factor === null) return null;
+    if ('ambiguous' in factor) return { ambiguous: factor.ambiguous };
+    factors.push(factor);
+  }
+  return { factors };
+}
+
+function parseUnitExpression(input: string): ExpressionParse {
+  const text = input.replace(/\s+/g, '');
+  if (text === '') return { kind: 'invalid' };
+  const sides = text.split('/');
+  if (sides.length > 2) return { kind: 'invalid' };
+  const numerator = parseExpressionSide(sides[0]);
+  if (numerator === null) return { kind: 'invalid' };
+  if ('ambiguous' in numerator) return { kind: 'ambiguous', entries: numerator.ambiguous };
+  const factors: Array<{ entry: Entry; exponent: number }> = numerator.factors.map((f) => ({
+    entry: f.entry,
+    exponent: f.exponent,
+  }));
+  let denominatorCount = 0;
+  if (sides.length === 2) {
+    const denominator = parseExpressionSide(sides[1]);
+    if (denominator === null) return { kind: 'invalid' };
+    if ('ambiguous' in denominator) return { kind: 'ambiguous', entries: denominator.ambiguous };
+    denominatorCount = denominator.factors.length;
+    for (const factor of denominator.factors) {
+      factors.push({ entry: factor.entry, exponent: -factor.exponent });
+    }
+  }
+  return {
+    kind: 'ok',
+    expression: {
+      factors,
+      denominatorCount,
+      usedDivision: sides.length === 2,
+    },
+  };
+}
+
+/**
+ * Deterministic canonical printing. A division by one factor prints `A/B²`; explicit
+ * negative exponents in a product stay `m·s⁻²`; more than one denominator factor prints
+ * `W·m⁻¹·K⁻¹` (no brackets). The AST of `m/s²` and `m·s⁻²` differs only in how it was
+ * written, and so does its print — but each AST has exactly one string.
+ */
+function printExpression(expression: ParsedUnitExpression): string {
+  const { factors, denominatorCount, usedDivision } = expression;
+  if (usedDivision && denominatorCount === 1) {
+    const denominator = factors[factors.length - 1];
+    if (denominator.exponent < 0) {
+      const top =
+        factors
+          .slice(0, factors.length - 1)
+          .map((factor) => `${factor.entry.unit}${exponentSuffix(factor.exponent)}`)
+          .join('·') || '1';
+      return `${top}/${denominator.entry.unit}${exponentSuffix(-denominator.exponent)}`;
+    }
+  }
+  return (
+    factors
+      .map((factor) => `${factor.entry.unit}${exponentSuffix(factor.exponent)}`)
+      .join('·') || '1'
+  );
+}
+
+/** Order- and division-insensitive key for comparing an AST with registered rows. */
+function expressionKey(factors: readonly ParsedFactor[]): string {
+  const combined = new Map<string, number>();
+  for (const factor of factors) {
+    if (factor.exponent === 0) continue;
+    combined.set(factor.entry.unit, (combined.get(factor.entry.unit) ?? 0) + factor.exponent);
+  }
+  return [...combined.entries()]
+    .filter(([, exponent]) => exponent !== 0)
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([unit, exponent]) => `${unit}:${exponent}`)
+    .join('·');
+}
+
+/** Register an entry's canonical string in the expression-key space (lazy: parser first). */
+let expressionIndexCache: ReadonlyMap<string, Entry> | null = null;
+function expressionIndex(): ReadonlyMap<string, Entry> {
+  if (expressionIndexCache) return expressionIndexCache;
+  const map = new Map<string, Entry>();
+  for (const entry of entries) {
+    const parsed = parseUnitExpression(entry.unit);
+    if (parsed.kind !== 'ok') continue;
+    const key = expressionKey(parsed.expression.factors);
+    if (key !== '' && !map.has(key)) map.set(key, entry);
+  }
+  expressionIndexCache = map;
+  return map;
+}
+
+/** The registry entry for a canonical unit string (or a parsed composite), else null. */
+export function candidateByUnit(unit: string): UnitCandidate | null {
+  const registered = BY_UNIT.get(unit);
+  if (registered) return candidateOf(registered);
+  // Only an operator-bearing string is parsed here: a bare spelling such as `um` is not a
+  // canonical unit id and must stay unresolvable by this lookup (it is still resolved when
+  // it appears in a header by the normal resolver).
+  if (!EXPRESSION_MARKERS.test(unit)) return null;
+  const parsed = parseUnitExpression(unit);
+  if (parsed.kind !== 'ok') return null;
+  const key = expressionKey(parsed.expression.factors);
+  if (key === '') return candidateOf(DIMENSIONLESS);
+  const row = expressionIndex().get(key);
+  if (row) return candidateOf(row);
+  return { unit: printExpression(parsed.expression), dimension: null, factor: null, scalar: false };
+}
+
+/** A candidate for a composite string, preferring the registered row when one matches. */
+function compositeCandidate(unit: string): UnitCandidate {
+  const resolved = candidateByUnit(unit);
+  return resolved ?? { unit, dimension: null, factor: null, scalar: false };
+}
+
+function resolveParsedExpression(
+  expression: ParsedUnitExpression,
+  token: string,
+  span: Suffix,
+): UnitResolution {
+  const key = expressionKey(expression.factors);
+  if (key === '') return recognized(DIMENSIONLESS, token, span);
+  const row = expressionIndex().get(key);
+  if (row) return recognized(row, token, span);
+  return {
+    state: 'recognized',
+    unit: printExpression(expression),
+    token,
+    span: { start: span.start, end: span.end },
+    candidates: [],
+    scalar: false,
+    dimension: null,
+    factor: null,
+  };
+}
+
+function ambiguousCandidates(
+  token: string,
+  span: Suffix,
+  candidates: readonly UnitCandidate[],
+  hint?: 'compound' | 'conflict',
+): UnitResolution {
+  return {
+    state: 'ambiguous',
+    unit: '',
+    token,
+    span: { start: span.start, end: span.end },
+    candidates: candidates.map((candidate) => ({ ...candidate })),
+    scalar: false,
+    dimension: null,
+    factor: null,
+    ...(hint ? { hint } : {}),
+  };
 }
 
 function unknown(token: string, span: Suffix | null): UnitResolution {
@@ -377,22 +717,13 @@ function unknown(token: string, span: Suffix | null): UnitResolution {
   };
 }
 
-function ambiguous(token: string, span: Suffix, candidates: readonly Entry[]): UnitResolution {
-  return {
-    state: 'ambiguous',
-    unit: '',
-    token,
-    span: { start: span.start, end: span.end },
-    candidates: candidates.map((entry) => ({
-      unit: entry.unit,
-      dimension: entry.dimension,
-      factor: entry.factor,
-      scalar: entry.scalar,
-    })),
-    scalar: false,
-    dimension: null,
-    factor: null,
-  };
+function ambiguous(
+  token: string,
+  span: Suffix,
+  candidates: readonly Entry[],
+  hint?: 'compound' | 'conflict',
+): UnitResolution {
+  return ambiguousCandidates(token, span, candidates.map(candidateOf), hint);
 }
 
 function recognized(entry: Entry, token: string, span: Suffix): UnitResolution {
@@ -408,43 +739,266 @@ function recognized(entry: Entry, token: string, span: Suffix): UnitResolution {
   };
 }
 
-function lookup(token: string): readonly Entry[] {
+/** Exact spelling then case-folded spelling — NO operator folding (used by expressions). */
+function lookupSpelling(token: string): readonly Entry[] {
   const exact = EXACT.get(token);
   if (exact) return [exact];
   return FOLDED.get(token.toLowerCase()) ?? [];
 }
 
+/** Legacy lookup: exact, case-folded, then the folded-key index (slashes/dots/underscores). */
+function lookup(token: string): readonly Entry[] {
+  const normalized = normalizeToken(token);
+  const exact = EXACT.get(normalized);
+  if (exact) return [exact];
+  const folded = FOLDED.get(normalized.toLowerCase()) ?? [];
+  if (folded.length > 0) return folded;
+  return keyedIndex().get(foldKey(normalized)) ?? [];
+}
+
+/** Resolve one legacy token (no operators): exact, folded, semantic override, single letter. */
+function resolveLegacyToken(token: string, span: Suffix): UnitResolution | null {
+  const normalized = normalizeToken(token);
+  if (normalized === '' || NUMERIC.test(normalized) || STOP_TOKENS.has(normalized.toLowerCase())) {
+    return null;
+  }
+  const override = AMBIGUOUS_TOKENS.get(normalized.toLowerCase());
+  if (override) {
+    const candidates: Entry[] = [];
+    for (const unit of override) {
+      const entry = BY_UNIT.get(unit);
+      if (entry) candidates.push(entry);
+    }
+    return ambiguous(normalized, span, candidates);
+  }
+  const hits = lookup(normalized);
+  if (hits.length === 0) return null;
+  if (hits.length > 1) return ambiguous(normalized, span, hits);
+  if (SINGLE_LETTER.test(normalized)) return ambiguous(normalized, span, hits);
+  return recognized(hits[0], normalized, span);
+}
+
+/**
+ * Resolve one candidate run. A run with an operator or an explicit exponent is an
+ * expression: first try the whole run as a registered spelling (`mm/s`, `N·m`, `ug/mL`),
+ * then parse it. Anything else is a legacy `_` run resolved by the registry tables.
+ */
+function resolveRunToken(run: string, span: Suffix): UnitResolution | null {
+  if (run === '') return null;
+  if (EXPRESSION_MARKERS.test(run)) {
+    const direct = lookupSpelling(normalizeToken(run));
+    if (direct.length === 1) return recognized(direct[0], run, span);
+    if (direct.length > 1) return ambiguous(run, span, direct);
+    const parsed = parseUnitExpression(run);
+    if (parsed.kind === 'ambiguous') return ambiguous(run, span, parsed.entries);
+    return parsed.kind === 'ok' ? resolveParsedExpression(parsed.expression, run, span) : null;
+  }
+  return resolveLegacyToken(run, span);
+}
+
+/** Split an atom's trailing exponent for the guard's "unit material" test. */
+function splitTrailingExponent(part: string): { base: string; exponent: number } {
+  const sup = superscriptExponent(part);
+  if (sup) return sup;
+  const caret = caretExponent(part);
+  if (caret) return caret;
+  const bare = bareExponent(part);
+  if (bare) return bare;
+  return { base: part, exponent: 1 };
+}
+
+/** Does this header token look like a unit (registered, or prefix + registered atom)? */
+function isUnitMaterial(part: string): boolean {
+  if (part === '') return false;
+  if (NUMERIC.test(part)) return false;
+  if (STOP_TOKENS.has(part.toLowerCase())) return false;
+  const { base } = splitTrailingExponent(part);
+  if (base === '') return false;
+  const normalized = normalizeToken(base);
+  if (EXACT.has(normalized) || (FOLDED.get(normalized.toLowerCase())?.length ?? 0) > 0) return true;
+  for (const prefix of ['n', 'µ', 'u', 'm', 'c', 'd', 'h', 'k', 'M', 'G']) {
+    if (normalized.startsWith(prefix)) {
+      const rest = normalizeToken(normalized.slice(prefix.length));
+      if (rest !== '' && (EXACT.has(rest) || (FOLDED.get(rest.toLowerCase())?.length ?? 0) > 0)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** True when a dropped run holds at least two unit tokens (`ug_mL`, `ng_mL`, `W_mK`). */
+function runHasTwoUnitTokens(run: string): boolean {
+  let count = 0;
+  for (const part of run.split('_')) {
+    if (isUnitMaterial(part)) count += 1;
+  }
+  return count >= 2;
+}
+
+/** Canonical text of one part of a dropped run, for the two reading candidates. */
+function canonicalGuardPart(part: string): string | null {
+  if (!isUnitMaterial(part)) return null;
+  const whole = lookup(normalizeToken(part));
+  if (whole.length === 1) return whole[0].unit;
+  if (whole.length > 1) return normalizeToken(part);
+  const { base, exponent } = splitTrailingExponent(part);
+  const normalizedBase = normalizeToken(base);
+  const hits = lookup(normalizedBase);
+  if (hits.length === 1) return `${hits[0].unit}${exponentSuffix(exponent)}`;
+  return `${normalizedBase}${exponentSuffix(exponent)}`;
+}
+
+/**
+ * The two readings a dropped multi-token run supports: all factors multiplied vs. the
+ * first divided by the rest. Neither is chosen by the resolver; both are candidates a
+ * human can confirm. `_` says nothing about which one the author meant.
+ */
+function guardCandidates(run: string): UnitCandidate[] {
+  const parts = run
+    .split('_')
+    .map(canonicalGuardPart)
+    .filter((part): part is string => part !== null);
+  if (parts.length < 2) return [];
+  const product = parts.join('·');
+  const quotient = `${parts[0]}/${parts.slice(1).join('·')}`;
+  return [compositeCandidate(product), compositeCandidate(quotient)];
+}
+
+/**
+ * The first batch of the units audit: a long run was tried and dropped, and it holds at
+ * least two unit tokens — silently falling back to a short suffix (`ug_mL` → `mL`) turns
+ * the drop into a confident wrong unit. Say "confirm this" instead.
+ */
+function guardResolution(run: string, span: Suffix): UnitResolution | null {
+  if (!runHasTwoUnitTokens(run)) return null;
+  const candidates = guardCandidates(run);
+  if (candidates.length < 2) return null;
+  return ambiguousCandidates(run, span, candidates, 'compound');
+}
+
+/** L4: the last `_` field — a single atom (optionally with an explicit exponent). */
+function resolveTailToken(token: string, span: Suffix): UnitResolution | null {
+  const normalized = normalizeToken(token);
+  if (normalized === '-' || normalized === '–' || normalized === '—') {
+    return recognized(DIMENSIONLESS, normalized, span);
+  }
+  if (EXPRESSION_MARKERS.test(token)) {
+    const direct = lookupSpelling(normalized);
+    if (direct.length === 1) return recognized(direct[0], normalized, span);
+    if (direct.length > 1) return ambiguous(normalized, span, direct);
+    const parsed = parseUnitExpression(token);
+    if (parsed.kind === 'ambiguous') return ambiguous(normalized, span, parsed.entries);
+    return parsed.kind === 'ok' ? resolveParsedExpression(parsed.expression, normalized, span) : null;
+  }
+  return resolveLegacyToken(token, span);
+}
+
 /**
  * Resolve the unit of a column annotation. Never guesses: a colliding token comes back
- * `ambiguous` with its readings, and a header with no unit suffix comes back `unknown`.
+ * `ambiguous` with its readings, a composite made only of operators is a recognised
+ * label-only unit, and a header with no unit slot comes back `unknown`.
  */
 export function resolveUnit(annotation: string): UnitResolution {
   const text = annotation.trim();
   if (text === '') return unknown('', null);
+  const lead = annotation.length - annotation.trimStart().length;
 
-  for (const suffix of suffixes(text)) {
-    const token = normalizeToken(suffix.token);
-    if (token === '' || NUMERIC.test(token) || STOP_TOKENS.has(token.toLowerCase())) continue;
-
-    const override = AMBIGUOUS_TOKENS.get(token.toLowerCase());
-    if (override) {
-      const candidates: Entry[] = [];
-      for (const unit of override) {
-        const entry = BY_UNIT.get(unit);
-        if (entry) candidates.push(entry);
-      }
-      return ambiguous(token, suffix, candidates);
+  let fromBracket: UnitResolution | null = null;
+  let head = text;
+  const bracket = BRACKET_SUFFIX.exec(text);
+  if (bracket) {
+    const inner = bracket[1] ?? '';
+    const offset = bracket[0].indexOf(inner);
+    const base = text.length - bracket[0].length;
+    head = text.slice(0, bracket.index).replace(/\s+$/, '');
+    if (inner !== '' && offset >= 0) {
+      const span: Suffix = {
+        token: inner,
+        start: lead + base + offset,
+        end: lead + base + offset + inner.length,
+      };
+      const parsed = parseUnitExpression(inner);
+      if (parsed.kind === 'ok') fromBracket = resolveParsedExpression(parsed.expression, inner, span);
+      else if (parsed.kind === 'ambiguous') fromBracket = ambiguous(inner, span, parsed.entries);
     }
-
-    const hits = lookup(token);
-    if (hits.length === 0) continue;
-    if (hits.length > 1) return ambiguous(token, suffix, hits);
-
-    const entry = hits[0];
-    if (SINGLE_LETTER.test(token)) return ambiguous(token, suffix, [entry]);
-    return recognized(entry, token, suffix);
   }
 
+  const fields: Array<{ text: string; start: number }> = [];
+  let fieldStart = 0;
+  for (let index = 0; index <= head.length; index += 1) {
+    if (index === head.length || head[index] === '_') {
+      fields.push({ text: head.slice(fieldStart, index), start: fieldStart });
+      fieldStart = index + 1;
+    }
+  }
+
+  let fromSlot: UnitResolution | null = null;
+  let lastDropped: { run: string; span: Suffix } | null = null;
+  // Longest run first, down to a run of two fields. A single field is not a slot by
+  // itself (kPa/ph stay unknown); it is tried once in L4 below.
+  for (let count = fields.length; count >= 2; count -= 1) {
+    const from = fields.length - count;
+    const run = fields
+      .slice(from)
+      .map((field) => field.text)
+      .join('_');
+    const span: Suffix = {
+      token: run,
+      start: lead + fields[from].start,
+      end: lead + head.length,
+    };
+    const outcome = resolveRunToken(run, span);
+    if (outcome) {
+      fromSlot = outcome;
+      break;
+    }
+    lastDropped = { run, span };
+  }
+
+  // L4: the trailing single field, before the bracket-vs-suffix decision below — a header
+  // such as `压力_MPa (bar)` states its suffix in that tail and must be compared with the
+  // bracket, not silently outranked by it. The dropped-run guard outranks the tail.
+  if (fromSlot === null && fields.length >= 2) {
+    const tailField = fields[fields.length - 1];
+    if (tailField.text !== '') {
+      const span: Suffix = {
+        token: tailField.text,
+        start: lead + tailField.start,
+        end: lead + head.length,
+      };
+      if (lastDropped) {
+        const guard = guardResolution(lastDropped.run, lastDropped.span);
+        if (guard) return fromBracket ?? guard;
+      }
+      const outcome = resolveTailToken(tailField.text, span);
+      if (outcome) fromSlot = outcome;
+    }
+  }
+
+  // Two statements disagree (suffix vs bracket): ask, do not prefer silently.
+  if (
+    fromBracket &&
+    fromSlot &&
+    fromBracket.state === 'recognized' &&
+    fromSlot.state === 'recognized' &&
+    fromBracket.unit !== fromSlot.unit
+  ) {
+    const reads: UnitCandidate[] = [fromSlot, fromBracket].map((resolution) => ({
+      unit: resolution.unit,
+      dimension: resolution.dimension,
+      factor: resolution.factor,
+      scalar: resolution.scalar,
+    }));
+    return ambiguousCandidates(
+      text,
+      { token: text, start: lead, end: lead + text.length },
+      reads,
+      'conflict',
+    );
+  }
+  if (fromBracket) return fromBracket;
+  if (fromSlot) return fromSlot;
   return unknown('', null);
 }
 

@@ -446,6 +446,8 @@ const dictionaries = {
     'unit.ambiguous': '单位待确认「{token}」— 点击选择',
     'unit.popoverTitle': '确认单位「{token}」',
     'unit.popoverHint': '一次确认本卡内同 token 的全部列；确认结果按列单位签名记忆，同一数据下次不再询问。',
+    'unit.compoundHint': '这个后缀里有两个单位记号，「_」不表示乘除。选一种读法，或把列名写成 浓度_[ug/mL]。',
+    'unit.conflictHint': '表头同时写了两个不同的单位，二者不一致；请选一个。',
     'unit.affectedTitle': '将把下列 {n} 列确认为「{unit}」：',
     'unit.affectedOther': '下列 {n} 列与本列 token 相同，但已排除（已确认或不是待确认状态）：',
     'unit.affectedNone': '没有同 token 的待确认列',
@@ -1065,6 +1067,9 @@ const dictionaries = {
     'unit.popoverTitle': 'Confirm the unit of "{token}"',
     'unit.popoverHint':
       'One answer covers every column of this card with the same token; it is remembered per column-unit signature, so the same data is never asked twice.',
+    'unit.compoundHint':
+      'The suffix holds two unit tokens and "_" does not mean multiply or divide. Pick one reading, or write the column as 浓度_[ug/mL].',
+    'unit.conflictHint': 'The header states two different units, and they disagree; pick one.',
     'unit.affectedTitle': 'This will set these {n} column(s) to "{unit}":',
     'unit.affectedOther':
       'These {n} column(s) carry the same token but are left out (already answered or no longer pending):',

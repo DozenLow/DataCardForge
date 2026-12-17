@@ -161,11 +161,6 @@
       "unit": "A·h"
     },
     {
-      "annotation": "strain_1_ue",
-      "state": "recognized",
-      "unit": "µε"
-    },
-    {
       "annotation": "flow_lpm",
       "state": "recognized",
       "unit": "L/min"
@@ -296,6 +291,311 @@
       "annotation": "speed_km_h",
       "state": "recognized",
       "unit": "km/h"
+    },
+    {
+      "annotation": "QC_Conc_ug_mL",
+      "state": "recognized",
+      "unit": "µg/mL",
+      "scalar": true
+    },
+    {
+      "annotation": "Conc_ng_mL",
+      "state": "ambiguous",
+      "token": "ng_mL",
+      "candidates": [
+        "ng·mL",
+        "ng/mL"
+      ]
+    },
+    {
+      "annotation": "Flow_rate_mL_min",
+      "state": "ambiguous",
+      "token": "mL_min",
+      "candidates": [
+        "mL·min",
+        "mL/min"
+      ]
+    },
+    {
+      "annotation": "Cond_W_mK",
+      "state": "ambiguous",
+      "token": "W_mK",
+      "candidates": [
+        "W·mK",
+        "W/mK"
+      ]
+    },
+    {
+      "annotation": "Energy_J_mol",
+      "state": "ambiguous",
+      "token": "J_mol",
+      "candidates": [
+        "J·mol",
+        "J/mol"
+      ]
+    },
+    {
+      "annotation": "Pressure_MPa_bar",
+      "state": "ambiguous",
+      "token": "MPa_bar",
+      "candidates": [
+        "MPa·bar",
+        "MPa/bar"
+      ]
+    },
+    {
+      "annotation": "压力_MPa (bar)",
+      "state": "ambiguous",
+      "token": "压力_MPa (bar)",
+      "candidates": [
+        "MPa",
+        "bar"
+      ]
+    },
+    {
+      "annotation": "Area_mAU_s",
+      "state": "recognized",
+      "unit": "mAU·s",
+      "scalar": false
+    },
+    {
+      "annotation": "浓度_[ug/mL]",
+      "state": "recognized",
+      "unit": "µg/mL",
+      "scalar": true
+    },
+    {
+      "annotation": "Conc_ug/mL",
+      "state": "recognized",
+      "unit": "µg/mL",
+      "scalar": true
+    },
+    {
+      "annotation": "Accel_m/s2",
+      "state": "recognized",
+      "unit": "m/s²",
+      "scalar": false
+    },
+    {
+      "annotation": "Density_g/cm3",
+      "state": "recognized",
+      "unit": "g/cm³",
+      "scalar": false
+    },
+    {
+      "annotation": "面积_m^2",
+      "state": "recognized",
+      "unit": "m²",
+      "scalar": false
+    },
+    {
+      "annotation": "面积_[m2]",
+      "state": "recognized",
+      "unit": "m²",
+      "scalar": false
+    },
+    {
+      "annotation": "面积_m2",
+      "state": "unknown"
+    },
+    {
+      "annotation": "Conc_mg·L⁻¹",
+      "state": "recognized",
+      "unit": "mg/L",
+      "scalar": true
+    },
+    {
+      "annotation": "N_m",
+      "state": "recognized",
+      "unit": "N·m",
+      "scalar": true
+    },
+    {
+      "annotation": "mm_s",
+      "state": "recognized",
+      "unit": "mm/s",
+      "scalar": true
+    },
+    {
+      "annotation": "Ratio_-",
+      "state": "recognized",
+      "unit": "1",
+      "scalar": true
+    },
+    {
+      "annotation": "Ratio_[1]",
+      "state": "recognized",
+      "unit": "1",
+      "scalar": true
+    },
+    {
+      "annotation": "Ratio_1",
+      "state": "unknown"
+    },
+    {
+      "annotation": "Cp_J_gK",
+      "state": "unknown"
+    },
+    {
+      "annotation": "Impedance_kohm",
+      "state": "recognized",
+      "unit": "kΩ",
+      "scalar": true
+    },
+    {
+      "annotation": "Capacity_mAh",
+      "state": "recognized",
+      "unit": "mAh",
+      "scalar": true
+    },
+    {
+      "annotation": "Height_mAU",
+      "state": "recognized",
+      "unit": "mAU",
+      "scalar": false
+    },
+    {
+      "annotation": "Area_[mAU·s]",
+      "state": "recognized",
+      "unit": "mAU·s",
+      "scalar": false
+    },
+    {
+      "annotation": "Cond_W·m⁻¹·K⁻¹",
+      "state": "recognized",
+      "unit": "W·m⁻¹·K⁻¹",
+      "scalar": false
+    },
+    {
+      "annotation": "strain_1_ue",
+      "state": "recognized",
+      "unit": "µε",
+      "scalar": true
+    },
+    {
+      "annotation": "Velocity_m·s⁻¹",
+      "state": "recognized",
+      "unit": "m/s",
+      "scalar": true
+    },
+    {
+      "annotation": "Velocity_m/s",
+      "state": "recognized",
+      "unit": "m/s",
+      "scalar": true
+    },
+    {
+      "annotation": "X_mm·s⁻¹",
+      "state": "ambiguous",
+      "token": "mm·s⁻¹",
+      "candidates": [
+        "mm",
+        "mM"
+      ]
+    },
+    {
+      "annotation": "速度 (m)",
+      "state": "recognized",
+      "unit": "m",
+      "scalar": true
+    },
+    {
+      "annotation": "area_[m/s]",
+      "state": "recognized",
+      "unit": "m/s",
+      "scalar": true
+    },
+    {
+      "annotation": "Tension_kg·m/s2",
+      "state": "recognized",
+      "unit": "kg·m/s²",
+      "scalar": false
+    },
+    {
+      "annotation": "Velocity_m·s",
+      "state": "recognized",
+      "unit": "m·s",
+      "scalar": false
+    },
+    {
+      "annotation": "Charge_mAh_g",
+      "state": "ambiguous",
+      "token": "mAh_g",
+      "candidates": [
+        "mAh·g",
+        "mAh/g"
+      ]
+    },
+    {
+      "annotation": "Conc_mg_mL",
+      "state": "ambiguous",
+      "token": "mg_mL",
+      "candidates": [
+        "mg·mL",
+        "mg/mL"
+      ]
+    },
+    {
+      "annotation": "Area_mAU·s",
+      "state": "recognized",
+      "unit": "mAU·s",
+      "scalar": false
+    },
+    {
+      "annotation": "Peak_Width_s",
+      "state": "ambiguous",
+      "token": "s",
+      "candidates": [
+        "s"
+      ]
+    },
+    {
+      "annotation": "Time_ms",
+      "state": "ambiguous",
+      "token": "ms",
+      "candidates": [
+        "ms",
+        "m/s"
+      ]
+    },
+    {
+      "annotation": "RT_min",
+      "state": "recognized",
+      "unit": "min",
+      "scalar": true
+    },
+    {
+      "annotation": "WindSpeed_m_s",
+      "state": "recognized",
+      "unit": "m/s",
+      "scalar": true
+    },
+    {
+      "annotation": "Torque_N_m",
+      "state": "recognized",
+      "unit": "N·m",
+      "scalar": true
+    },
+    {
+      "annotation": "PM25_ug_m3",
+      "state": "recognized",
+      "unit": "µg/m³",
+      "scalar": true
+    },
+    {
+      "annotation": "mL_min",
+      "state": "ambiguous",
+      "token": "mL_min",
+      "candidates": [
+        "mL·min",
+        "mL/min"
+      ]
+    },
+    {
+      "annotation": "Velocity_m/s2",
+      "state": "recognized",
+      "unit": "m/s²",
+      "scalar": false
     }
   ]
 }

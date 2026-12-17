@@ -30,6 +30,8 @@ interface UnitConfirmPopoverProps {
   token: string;
   /** Suggested readings, in resolver order. Not a ranking. */
   candidates: readonly UnitCandidate[];
+  /** Resolver's reason for asking (`compound` dropped run / `conflict` two statements). */
+  hint?: 'compound' | 'conflict';
   /** Every pending column of THIS matrix carrying the same token (case-folded). */
   affected: readonly UnitAffectedColumn[];
   /**
@@ -47,6 +49,7 @@ export function UnitConfirmPopover({
   y,
   token,
   candidates,
+  hint,
   affected,
   excluded = [],
   onDismiss,
@@ -60,6 +63,11 @@ export function UnitConfirmPopover({
         {t('unit.popoverTitle', { token })}
       </div>
       <p className="context-menu__hint unit-confirm__hint">{t('unit.popoverHint')}</p>
+      {hint ? (
+        <p className="context-menu__hint unit-confirm__hint">
+          {t(hint === 'compound' ? 'unit.compoundHint' : 'unit.conflictHint')}
+        </p>
+      ) : null}
 
       {/* The candidates. Hovering one previews how many columns it would take: the list
           below has to name them for the pending answer, so it names them for every choice. */}

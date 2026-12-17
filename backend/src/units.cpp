@@ -58,7 +58,7 @@ struct BaseDef {
 const std::vector<BaseDef>& bases() {
   static const std::vector<BaseDef> kTable = {
       {"m", "length", 1.0, {"n", "\u00b5", "m", "c", "k", "M"}},
-      {"g", "mass", 1e-3, {"\u00b5", "m", "k"}},
+      {"g", "mass", 1e-3, {"\u00b5", "m", "k", "n"}},
       {"s", "time", 1.0, {"n", "\u00b5", "m", "k", "M"}},
       {"A", "current", 1.0, {"\u00b5", "m", "k"}},
       {"V", "voltage", 1.0, {"\u00b5", "m", "k"}},
@@ -98,11 +98,14 @@ std::vector<Entry> extras() {
       {"km/h", "velocity", 1.0 / 3.6, true, {"km/h", "km_h", "kmh"}},
       {"N\u00b7m", "torque", 1.0, true, {"N\u00b7m", "N_m", "Nm"}},
       {"A\u00b7h", "charge", 3600.0, true, {"A\u00b7h", "Ah", "AH"}},
+      {"mAh", "charge", 3.6, true, {"mAh", "mah"}},
       {"kWh", "energy", 3.6e6, true, {"kWh"}},
       {"kWh/m\u00b2", "energy_per_area", 3.6e6, true,
        {"kWh/m\u00b2", "kWh_m2", "kwh_m2"}},
       {"W/m\u00b2", "power_per_area", 1.0, true, {"W/m\u00b2", "W_m2", "wm2"}},
       {"mg/L", "mass_concentration", 1e-3, true, {"mg/L", "mg_l"}},
+      {micro + "g/mL", "mass_concentration", 1e-3, true,
+       {micro + "g/mL", "ug/mL", "ug_ml"}},
       {micro + "g/m\u00b3", "mass_concentration", 1e-9, true,
        {micro + "g/m\u00b3", "ug/m3", "ugm3"}},
       {micro + "mol/min", "molar_flow", 1e-6 / 60.0, true, {micro + "mol/min", "umol_min"}},
@@ -114,6 +117,10 @@ std::vector<Entry> extras() {
       {"kUSD", "currency_usd", 1e3, true, {"kUSD", "kusd"}},
       // Opaque: readable label, no conversion, no algebra.
       {"AU", "", 0.0, false, {"AU", "au"}},
+      {"mAU", "", 0.0, false, {"mAU", "mau"}},
+      {"mAU\u00b7s", "", 0.0, false, {"mAU\u00b7s", "mAU_s", "mau\u00b7s", "mau_s"}},
+      {"\u03a9", "resistance", 1.0, true, {"\u03a9", "ohm"}},
+      {"k\u03a9", "resistance", 1e3, true, {"k\u03a9", "kohm"}},
       // Non-scalar: affine / logarithmic / empirical scales — the v1 decision keeps them labels.
       {"\u00b0C", "", 0.0, false,
        {"\u2103", "\u00b0C", "\u00b0c", "c", "C", "degC", "degc"}},
@@ -155,6 +162,14 @@ const std::vector<Entry>& registry() {
       }
     }
     for (Entry extra : extras()) out.push_back(std::move(extra));
+    // units.ts DIMENSIONLESS — dimensionless unity (`[1]`, `[-]`). It has no suffix
+    // spelling on purpose: a trailing `_1` is a column counter, never a unit.
+    Entry dimensionless;
+    dimensionless.unit = "1";
+    dimensionless.dimension = "dimensionless";
+    dimensionless.factor = 1.0;
+    dimensionless.scalar = true;
+    out.push_back(std::move(dimensionless));
     return out;
   }();
   return kEntries;
@@ -354,6 +369,7 @@ const std::vector<std::string>& closeBrackets() {
 // and `[...]+?` (lazy) is anchored by `$`, so for a given closing bracket the LAST opening
 // bracket before it wins. That is why this is not a left-to-right regex scan.
 struct BracketSuffix {
+  size_t matchStart = 0;  // byte offset of the opening bracket
   size_t innerStart = 0;
   size_t innerLength = 0;
 };
@@ -392,6 +408,7 @@ bool bracketSuffix(const std::string& s, BracketSuffix* out) {
     if (innerFirst >= contentEndCp) continue;  // `+?` needs at least one character
     const size_t innerStart = cps[innerFirst].first;
     const size_t innerEnd = cps[contentEndCp].first;
+    out->matchStart = cps[openCp].first;
     out->innerStart = innerStart;
     out->innerLength = innerEnd - innerStart;
     return true;
@@ -406,42 +423,6 @@ struct Suffix {
   size_t start = 0;
   size_t end = 0;
 };
-
-// Candidate unit suffixes of one annotation, longest first.
-//
-// `vibration_mm_s` offers `mm_s` before `s`; the bracket form (`压力 (MPa)`) is tried after
-// every underscore suffix so `压力_MPa (bar)` cannot silently read as `bar`.
-std::vector<Suffix> suffixes(const std::string& annotation) {
-  std::vector<Suffix> out;
-
-  std::vector<std::pair<std::string, size_t>> parts;  // text + start offset (bytes)
-  size_t start = 0;
-  for (size_t i = 0; i <= annotation.size(); ++i) {
-    if (i == annotation.size() || annotation[i] == '_') {
-      parts.emplace_back(annotation.substr(start, i - start), start);
-      start = i + 1;
-    }
-  }
-  // `for (let count = parts.length - 1; count >= 1; count -= 1)` in units.ts. Kept as a signed
-  // loop on purpose: the same condition on an unsigned size_t underflows to SIZE_MAX and spins
-  // forever once it reaches zero.
-  for (long count = static_cast<long>(parts.size()); count >= 1; --count) {
-    const size_t from = parts.size() - static_cast<size_t>(count);
-    std::string token = parts[from].first;
-    for (size_t k = from + 1; k < parts.size(); ++k) {
-      token += "_";
-      token += parts[k].first;
-    }
-    out.push_back({token, parts[from].second, annotation.size()});
-  }
-
-  BracketSuffix bracket;
-  if (bracketSuffix(annotation, &bracket)) {
-    out.push_back({annotation.substr(bracket.innerStart, bracket.innerLength), bracket.innerStart,
-                   bracket.innerStart + bracket.innerLength});
-  }
-  return out;
-}
 
 UnitCandidate toCandidate(const Entry& entry) {
   UnitCandidate c;
@@ -466,13 +447,28 @@ UnitResolution makeUnknown(const std::string& token, const Suffix* span) {
 
 UnitResolution makeAmbiguous(const std::string& token, const Suffix& span,
                              const std::vector<const Entry*>& candidates) {
+  std::vector<UnitCandidate> reported;
+  reported.reserve(candidates.size());
+  for (const Entry* entry : candidates) reported.push_back(toCandidate(*entry));
   UnitResolution r;
   r.state = UnitState::Ambiguous;
   r.unit.clear();
   r.token = token;
   r.hasSpan = true;
   r.span = {span.start, span.end};
-  for (const Entry* entry : candidates) r.candidates.push_back(toCandidate(*entry));
+  r.candidates = std::move(reported);
+  return r;
+}
+
+UnitResolution makeAmbiguousCandidates(const std::string& token, const Suffix& span,
+                                       const std::vector<UnitCandidate>& candidates) {
+  UnitResolution r;
+  r.state = UnitState::Ambiguous;
+  r.unit.clear();
+  r.token = token;
+  r.hasSpan = true;
+  r.span = {span.start, span.end};
+  r.candidates = candidates;
   return r;
 }
 
@@ -489,8 +485,435 @@ UnitResolution makeRecognized(const Entry& entry, const std::string& token, cons
   return r;
 }
 
-// units.ts lookup(): exact spelling first, then the unique (or not) case-folded bucket.
-std::vector<const Entry*> lookup(const std::string& token) {
+UnitResolution makeRecognizedCustom(const std::string& unit, bool scalar,
+                                    const std::string& dimension, double factor,
+                                    const std::string& token, const Suffix& span) {
+  UnitResolution r;
+  r.state = UnitState::Recognized;
+  r.unit = unit;
+  r.token = token;
+  r.hasSpan = true;
+  r.span = {span.start, span.end};
+  r.scalar = scalar;
+  r.dimension = dimension;
+  r.factor = factor;
+  return r;
+}
+
+// ── Composite unit expressions (mirror web/src/core/units.ts, decision 2026-12-17) ────
+//
+// The grammar and the two traps (legacy fold vs. expression operators; folded collisions
+// stay ambiguous, single letters do not) are described in the TS module. Keep the two
+// files in lockstep: the shared parse fixture is judged by both resolvers.
+
+uint32_t decodeCodePointAt(const std::string& s, size_t i, size_t* length) {
+  const unsigned char c = static_cast<unsigned char>(s[i]);
+  uint32_t value = 0;
+  if (c < 0x80) {
+    *length = 1;
+    return c;
+  }
+  if ((c & 0xE0) == 0xC0) {
+    *length = 2;
+    value = c & 0x1F;
+  } else if ((c & 0xF0) == 0xE0) {
+    *length = 3;
+    value = c & 0x0F;
+  } else if ((c & 0xF8) == 0xF0) {
+    *length = 4;
+    value = c & 0x07;
+  } else {
+    *length = 1;
+    return c;
+  }
+  if (i + *length > s.size()) {
+    *length = 1;
+    return c;
+  }
+  for (size_t k = 1; k < *length; ++k) {
+    value = (value << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
+  }
+  return value;
+}
+
+// Superscript digit/sign code points → the ASCII they stand for, else '\0'.
+char superscriptAscii(uint32_t code) {
+  switch (code) {
+    case 0x2070: return '0';  // ⁰
+    case 0x00B9: return '1';  // ¹
+    case 0x00B2: return '2';  // ²
+    case 0x00B3: return '3';  // ³
+    case 0x2074: return '4';  // ⁴
+    case 0x2075: return '5';  // ⁵
+    case 0x2076: return '6';  // ⁶
+    case 0x2077: return '7';  // ⁷
+    case 0x2078: return '8';  // ⁸
+    case 0x2079: return '9';  // ⁹
+    case 0x207A: return '+';  // ⁺
+    case 0x207B: return '-';  // ⁻
+    default: return '\0';
+  }
+}
+
+bool hasExpressionMarkers(const std::string& s) {
+  for (size_t i = 0; i < s.size();) {
+    size_t len = 0;
+    const uint32_t code = decodeCodePointAt(s, i, &len);
+    if (s[i] == '/' || s[i] == '*' || s[i] == '^' || code == 0x00B7 || code == 0x00D7 ||
+        superscriptAscii(code) != '\0') {
+      return true;
+    }
+    i += len;
+  }
+  return false;
+}
+
+bool parseInteger(const std::string& digits, int* out) {
+  if (digits.empty() || digits.size() > 8) return false;
+  size_t i = 0;
+  bool negative = false;
+  if (digits[0] == '+' || digits[0] == '-') {
+    negative = digits[0] == '-';
+    i = 1;
+  }
+  if (i >= digits.size()) return false;
+  int value = 0;
+  for (; i < digits.size(); ++i) {
+    if (digits[i] < '0' || digits[i] > '9') return false;
+    value = value * 10 + (digits[i] - '0');
+  }
+  *out = negative ? -value : value;
+  return true;
+}
+
+// Trailing superscript run (`m⁻¹`, `s²`) → base + exponent.
+bool splitSuperscriptExponent(const std::string& token, std::string* base, int* exponent) {
+  // Walk code points once; remember the first code point of the trailing superscript run.
+  std::vector<std::pair<size_t, char>> cps;  // (byte offset, ascii) per code point
+  for (size_t i = 0; i < token.size();) {
+    size_t len = 0;
+    const uint32_t code = decodeCodePointAt(token, i, &len);
+    const char ascii = superscriptAscii(code);
+    cps.emplace_back(i, ascii);
+    i += len;
+  }
+  if (cps.empty() || cps.back().second == '\0') return false;
+  size_t first = cps.size();
+  while (first > 0 && cps[first - 1].second != '\0') --first;
+  std::string digits;
+  for (size_t k = first; k < cps.size(); ++k) digits += cps[k].second;
+  int value = 0;
+  if (!parseInteger(digits, &value)) return false;
+  *base = token.substr(0, cps[first].first);
+  *exponent = value;
+  return true;
+}
+
+// `m^2`, `s^-1`, `m^+2` at the end of a token.
+bool splitCaretExponent(const std::string& token, std::string* base, int* exponent) {
+  const size_t caret = token.rfind('^');
+  if (caret == std::string::npos || caret == 0) return false;
+  int value = 0;
+  if (!parseInteger(token.substr(caret + 1), &value)) return false;
+  *base = token.substr(0, caret);
+  *exponent = value;
+  return true;
+}
+
+// A bare trailing integer (`m2`) — only legal inside an expression.
+bool splitBareExponent(const std::string& token, std::string* base, int* exponent) {
+  size_t digits = 0;
+  size_t i = token.size();
+  while (i > 0 && isAsciiDigit(token[i - 1])) {
+    --i;
+    ++digits;
+  }
+  if (digits == 0 || i == 0) return false;
+  int value = 0;
+  if (!parseInteger(token.substr(i), &value)) return false;
+  *base = token.substr(0, i);
+  *exponent = value;
+  return true;
+}
+
+std::string exponentSuffix(int exponent) {
+  if (exponent == 1) return "";
+  if (exponent == 2) return "\u00b2";
+  if (exponent == 3) return "\u00b3";
+  if (exponent == -1) return "\u207b\u00b9";
+  if (exponent == -2) return "\u207b\u00b2";
+  if (exponent == -3) return "\u207b\u00b3";
+  return "^" + std::to_string(exponent);
+}
+
+struct ParsedFactor {
+  const Entry* entry = nullptr;
+  int exponent = 1;
+};
+
+struct ParsedExpression {
+  // Written order; denominator factors already carry negative exponents.
+  std::vector<ParsedFactor> factors;
+  size_t denominatorCount = 0;
+  bool usedDivision = false;
+};
+
+enum class ExpressionParseKind { Ok, Ambiguous, Invalid };
+
+struct ExpressionParse {
+  ExpressionParseKind kind = ExpressionParseKind::Invalid;
+  ParsedExpression expression;
+  std::vector<const Entry*> ambiguous;
+};
+
+struct AtomOutcome {
+  enum class Kind { Entry, Ambiguous, None };
+  Kind kind = Kind::None;
+  const Entry* entry = nullptr;
+  std::vector<const Entry*> entries;
+};
+
+AtomOutcome resolveExpressionAtom(const std::string& token) {
+  AtomOutcome out;
+  if (token == "1" || token == "-" || token == "\u2013" || token == "\u2014") {
+    const auto& byUnit = byUnitIndex();
+    const auto it = byUnit.find("1");
+    if (it != byUnit.end()) {
+      out.kind = AtomOutcome::Kind::Entry;
+      out.entry = it->second;
+    }
+    return out;
+  }
+  const std::string normalized = normalizeUnitToken(token);
+  const auto& overrides = ambiguousTokens();
+  const auto overrideIt = overrides.find(foldAscii(normalized));
+  if (overrideIt != overrides.end()) {
+    out.kind = AtomOutcome::Kind::Ambiguous;
+    for (const std::string& unit : overrideIt->second) {
+      const auto& byUnit = byUnitIndex();
+      const auto entryIt = byUnit.find(unit);
+      if (entryIt != byUnit.end()) out.entries.push_back(entryIt->second);
+    }
+    return out;
+  }
+  const auto& exact = exactIndex();
+  const auto exactIt = exact.find(normalized);
+  if (exactIt != exact.end()) {
+    out.kind = AtomOutcome::Kind::Entry;
+    out.entry = exactIt->second;
+    return out;
+  }
+  const auto& folded = foldedIndex();
+  const auto foldedIt = folded.find(foldAscii(normalized));
+  if (foldedIt != folded.end() && !foldedIt->second.empty()) {
+    if (foldedIt->second.size() == 1) {
+      out.kind = AtomOutcome::Kind::Entry;
+      out.entry = foldedIt->second[0];
+    } else {
+      out.kind = AtomOutcome::Kind::Ambiguous;
+      out.entries = foldedIt->second;
+    }
+  }
+  return out;
+}
+
+struct FactorOutcome {
+  bool ok = false;
+  const Entry* entry = nullptr;
+  int exponent = 1;
+  bool ambiguous = false;
+  std::vector<const Entry*> entries;
+};
+
+FactorOutcome parseExpressionFactor(const std::string& token) {
+  FactorOutcome out;
+  if (token.empty()) return out;
+  std::string base = token;
+  int exponent = 1;
+  const bool dimensionless =
+      token == "1" || token == "-" || token == "\u2013" || token == "\u2014";
+  if (!dimensionless) {
+    std::string trial;
+    int value = 0;
+    if (splitSuperscriptExponent(token, &trial, &value)) {
+      base = trial;
+      exponent = value;
+    } else if (splitCaretExponent(token, &trial, &value)) {
+      base = trial;
+      exponent = value;
+    } else if (splitBareExponent(token, &trial, &value)) {
+      base = trial;
+      exponent = value;
+    }
+  }
+  if (exponent == 0) return out;
+  const AtomOutcome atom = resolveExpressionAtom(base);
+  if (atom.kind == AtomOutcome::Kind::None) return out;
+  if (atom.kind == AtomOutcome::Kind::Ambiguous) {
+    out.ambiguous = true;
+    out.entries = atom.entries;
+    return out;
+  }
+  out.ok = true;
+  out.entry = atom.entry;
+  out.exponent = exponent;
+  return out;
+}
+
+std::vector<std::string> splitProductSide(const std::string& side) {
+  std::vector<std::string> tokens;
+  size_t start = 0;
+  for (size_t i = 0; i < side.size();) {
+    size_t len = 0;
+    const uint32_t code = decodeCodePointAt(side, i, &len);
+    if (side[i] == '*' || code == 0x00B7 || code == 0x00D7) {
+      tokens.push_back(side.substr(start, i - start));
+      start = i + len;
+    }
+    i += len;
+  }
+  tokens.push_back(side.substr(start));
+  return tokens;
+}
+
+struct SideOutcome {
+  bool ok = false;
+  bool ambiguous = false;
+  std::vector<const Entry*> entries;
+  std::vector<ParsedFactor> factors;
+};
+
+SideOutcome parseExpressionSide(const std::string& side) {
+  SideOutcome out;
+  if (side.empty()) return out;
+  const std::vector<std::string> tokens = splitProductSide(side);
+  for (const std::string& token : tokens) {
+    if (token.empty()) return SideOutcome();
+    const FactorOutcome factor = parseExpressionFactor(token);
+    if (!factor.ok) {
+      if (factor.ambiguous) {
+        out.ambiguous = true;
+        out.entries = factor.entries;
+      }
+      return out;
+    }
+    out.factors.push_back({factor.entry, factor.exponent});
+  }
+  out.ok = true;
+  return out;
+}
+
+ExpressionParse parseUnitExpression(const std::string& input) {
+  ExpressionParse result;
+  std::string text;
+  for (size_t i = 0; i < input.size();) {
+    if (isNbspAt(input, i)) {
+      i += 2;
+      continue;
+    }
+    if (isSpaceChar(input[i])) {
+      ++i;
+      continue;
+    }
+    const size_t len = utf8Length(input, i);
+    text.append(input, i, len);
+    i += len;
+  }
+  if (text.empty()) return result;
+
+  std::vector<std::string> sides;
+  size_t start = 0;
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (text[i] == '/') {
+      sides.push_back(text.substr(start, i - start));
+      start = i + 1;
+    }
+  }
+  sides.push_back(text.substr(start));
+  if (sides.size() > 2) return result;
+
+  const SideOutcome numerator = parseExpressionSide(sides[0]);
+  if (!numerator.ok) {
+    if (numerator.ambiguous) {
+      result.kind = ExpressionParseKind::Ambiguous;
+      result.ambiguous = numerator.entries;
+    }
+    return result;
+  }
+  result.expression.factors = numerator.factors;
+  if (sides.size() == 2) {
+    const SideOutcome denominator = parseExpressionSide(sides[1]);
+    if (!denominator.ok) {
+      if (denominator.ambiguous) {
+        result.kind = ExpressionParseKind::Ambiguous;
+        result.ambiguous = denominator.entries;
+      }
+      return result;
+    }
+    result.expression.denominatorCount = denominator.factors.size();
+    result.expression.usedDivision = true;
+    for (const ParsedFactor& factor : denominator.factors) {
+      result.expression.factors.push_back({factor.entry, -factor.exponent});
+    }
+  }
+  result.kind = ExpressionParseKind::Ok;
+  return result;
+}
+
+std::string printExpression(const ParsedExpression& expression) {
+  if (expression.usedDivision && expression.denominatorCount == 1 &&
+      !expression.factors.empty()) {
+    const ParsedFactor& denominator = expression.factors.back();
+    if (denominator.exponent < 0) {
+      std::string top;
+      for (size_t i = 0; i + 1 < expression.factors.size(); ++i) {
+        if (!top.empty()) top += "\u00b7";
+        top += expression.factors[i].entry->unit;
+        top += exponentSuffix(expression.factors[i].exponent);
+      }
+      if (top.empty()) top = "1";
+      return top + "/" + denominator.entry->unit + exponentSuffix(-denominator.exponent);
+    }
+  }
+  std::string out;
+  for (const ParsedFactor& factor : expression.factors) {
+    if (!out.empty()) out += "\u00b7";
+    out += factor.entry->unit;
+    out += exponentSuffix(factor.exponent);
+  }
+  return out.empty() ? "1" : out;
+}
+
+std::string expressionKey(const std::vector<ParsedFactor>& factors) {
+  std::map<std::string, int> combined;
+  for (const ParsedFactor& factor : factors) combined[factor.entry->unit] += factor.exponent;
+  std::string out;
+  for (const auto& pair : combined) {
+    if (pair.second == 0) continue;
+    if (!out.empty()) out += "\u00b7";
+    out += pair.first;
+    out += ":";
+    out += std::to_string(pair.second);
+  }
+  return out;
+}
+
+const std::unordered_map<std::string, const Entry*>& expressionIndex() {
+  static const std::unordered_map<std::string, const Entry*> kIndex = [] {
+    std::unordered_map<std::string, const Entry*> map;
+    for (const Entry& entry : registry()) {
+      const ExpressionParse parsed = parseUnitExpression(entry.unit);
+      if (parsed.kind != ExpressionParseKind::Ok) continue;
+      const std::string key = expressionKey(parsed.expression.factors);
+      if (!key.empty() && map.find(key) == map.end()) map.emplace(key, &entry);
+    }
+    return map;
+  }();
+  return kIndex;
+}
+
+// units.ts lookupSpelling(): exact spelling then case-folded spelling, NO operator fold.
+std::vector<const Entry*> lookupSpelling(const std::string& token) {
   const auto& exact = exactIndex();
   const auto exactIt = exact.find(token);
   if (exactIt != exact.end()) return {exactIt->second};
@@ -498,6 +921,324 @@ std::vector<const Entry*> lookup(const std::string& token) {
   const auto foldedIt = folded.find(foldAscii(token));
   if (foldedIt == folded.end()) return {};
   return foldedIt->second;
+}
+
+std::string foldKey(const std::string& raw) {
+  std::string out;
+  for (size_t i = 0; i < raw.size();) {
+    if (isSpaceChar(raw[i])) {
+      ++i;
+      continue;
+    }
+    if (isNbspAt(raw, i)) {
+      i += 2;
+      continue;
+    }
+    size_t len = 0;
+    const uint32_t code = decodeCodePointAt(raw, i, &len);
+    const std::string cp = raw.substr(i, len);
+    if (code == 0x03BC) {
+      out += "\u00b5";
+    } else if (code == '^') {
+      // dropped: `m^2` and `m²` are the same spelling
+    } else if (code == '/' || code == '*' || code == 0x00B7 || code == 0x00D7) {
+      out += '_';
+    } else {
+      const char sup = superscriptAscii(code);
+      if (sup != '\0') out += sup;
+      else out += cp;
+    }
+    i += len;
+  }
+  return foldAscii(out);
+}
+
+const std::unordered_map<std::string, std::vector<const Entry*>>& keyedIndex() {
+  static const std::unordered_map<std::string, std::vector<const Entry*>> kIndex = [] {
+    std::unordered_map<std::string, std::vector<const Entry*>> map;
+    for (const Entry& entry : registry()) {
+      for (const std::string& spelling : entry.spellings) {
+        const std::string key = foldKey(spelling);
+        if (key.empty()) continue;
+        std::vector<const Entry*>& bucket = map[key];
+        if (std::find(bucket.begin(), bucket.end(), &entry) == bucket.end()) {
+          bucket.push_back(&entry);
+        }
+      }
+    }
+    return map;
+  }();
+  return kIndex;
+}
+
+// Legacy lookup: exact, case-folded, then the folded-key index (slashes/dots/underscores).
+std::vector<const Entry*> lookup(const std::string& token) {
+  const std::string normalized = normalizeUnitToken(token);
+  const auto& exact = exactIndex();
+  const auto exactIt = exact.find(normalized);
+  if (exactIt != exact.end()) return {exactIt->second};
+  const auto& folded = foldedIndex();
+  const auto foldedIt = folded.find(foldAscii(normalized));
+  if (foldedIt != folded.end() && !foldedIt->second.empty()) return foldedIt->second;
+  const auto& keyed = keyedIndex();
+  const auto keyedIt = keyed.find(foldKey(normalized));
+  if (keyedIt == keyed.end()) return {};
+  return keyedIt->second;
+}
+
+UnitResolution resolveParsedExpression(const ParsedExpression& expression,
+                                       const std::string& token, const Suffix& span) {
+  const std::string key = expressionKey(expression.factors);
+  if (key.empty()) {
+    const auto& byUnit = byUnitIndex();
+    const auto it = byUnit.find("1");
+    if (it != byUnit.end()) return makeRecognized(*it->second, token, span);
+  } else {
+    const auto& index = expressionIndex();
+    const auto row = index.find(key);
+    if (row != index.end()) return makeRecognized(*row->second, token, span);
+  }
+  return makeRecognizedCustom(printExpression(expression), false, "", 0.0, token, span);
+}
+
+struct TokenResolution {
+  bool matched = false;
+  UnitResolution resolution;
+};
+
+TokenResolution resolveLegacyToken(const std::string& token, const Suffix& span) {
+  TokenResolution out;
+  const std::string normalized = normalizeUnitToken(token);
+  if (normalized.empty() || isNumericToken(normalized) ||
+      stopTokens().count(foldAscii(normalized)) != 0) {
+    return out;
+  }
+  const auto& overrides = ambiguousTokens();
+  const auto overrideIt = overrides.find(foldAscii(normalized));
+  if (overrideIt != overrides.end()) {
+    std::vector<const Entry*> candidates;
+    for (const std::string& unit : overrideIt->second) {
+      const auto& byUnit = byUnitIndex();
+      const auto entryIt = byUnit.find(unit);
+      if (entryIt != byUnit.end()) candidates.push_back(entryIt->second);
+    }
+    out.matched = true;
+    out.resolution = makeAmbiguous(normalized, span, candidates);
+    return out;
+  }
+  const std::vector<const Entry*> hits = lookup(normalized);
+  if (hits.empty()) return out;
+  out.matched = true;
+  if (hits.size() > 1) {
+    out.resolution = makeAmbiguous(normalized, span, hits);
+    return out;
+  }
+  if (isSingleLetter(normalized)) {
+    out.resolution = makeAmbiguous(normalized, span, {hits[0]});
+    return out;
+  }
+  out.resolution = makeRecognized(*hits[0], normalized, span);
+  return out;
+}
+
+TokenResolution resolveRunToken(const std::string& run, const Suffix& span) {
+  TokenResolution out;
+  if (run.empty()) return out;
+  if (hasExpressionMarkers(run)) {
+    const std::vector<const Entry*> direct = lookupSpelling(normalizeUnitToken(run));
+    if (direct.size() == 1) {
+      out.matched = true;
+      out.resolution = makeRecognized(*direct[0], run, span);
+      return out;
+    }
+    if (direct.size() > 1) {
+      out.matched = true;
+      out.resolution = makeAmbiguous(run, span, direct);
+      return out;
+    }
+    const ExpressionParse parsed = parseUnitExpression(run);
+    if (parsed.kind == ExpressionParseKind::Ambiguous) {
+      out.matched = true;
+      out.resolution = makeAmbiguous(run, span, parsed.ambiguous);
+      return out;
+    }
+    if (parsed.kind == ExpressionParseKind::Ok) {
+      out.matched = true;
+      out.resolution = resolveParsedExpression(parsed.expression, run, span);
+    }
+    return out;
+  }
+  return resolveLegacyToken(run, span);
+}
+
+TokenResolution resolveTailToken(const std::string& token, const Suffix& span) {
+  TokenResolution out;
+  const std::string normalized = normalizeUnitToken(token);
+  if (normalized == "-" || normalized == "\u2013" || normalized == "\u2014") {
+    const auto& byUnit = byUnitIndex();
+    const auto it = byUnit.find("1");
+    if (it != byUnit.end()) {
+      out.matched = true;
+      out.resolution = makeRecognized(*it->second, normalized, span);
+    }
+    return out;
+  }
+  if (hasExpressionMarkers(token)) {
+    const std::vector<const Entry*> direct = lookupSpelling(normalized);
+    if (direct.size() == 1) {
+      out.matched = true;
+      out.resolution = makeRecognized(*direct[0], normalized, span);
+      return out;
+    }
+    if (direct.size() > 1) {
+      out.matched = true;
+      out.resolution = makeAmbiguous(normalized, span, direct);
+      return out;
+    }
+    const ExpressionParse parsed = parseUnitExpression(token);
+    if (parsed.kind == ExpressionParseKind::Ambiguous) {
+      out.matched = true;
+      out.resolution = makeAmbiguous(normalized, span, parsed.ambiguous);
+      return out;
+    }
+    if (parsed.kind == ExpressionParseKind::Ok) {
+      out.matched = true;
+      out.resolution = resolveParsedExpression(parsed.expression, normalized, span);
+    }
+    return out;
+  }
+  return resolveLegacyToken(token, span);
+}
+
+void splitTrailingExponent(const std::string& part, std::string* base, int* exponent) {
+  std::string trial;
+  int value = 0;
+  if (splitSuperscriptExponent(part, &trial, &value)) {
+    *base = trial;
+    *exponent = value;
+    return;
+  }
+  if (splitCaretExponent(part, &trial, &value)) {
+    *base = trial;
+    *exponent = value;
+    return;
+  }
+  if (splitBareExponent(part, &trial, &value)) {
+    *base = trial;
+    *exponent = value;
+    return;
+  }
+  *base = part;
+  *exponent = 1;
+}
+
+bool isUnitMaterial(const std::string& part) {
+  if (part.empty()) return false;
+  if (isNumericToken(part)) return false;
+  if (stopTokens().count(foldAscii(part)) != 0) return false;
+  std::string base;
+  int exponent = 1;
+  splitTrailingExponent(part, &base, &exponent);
+  if (base.empty()) return false;
+  const std::string normalized = normalizeUnitToken(base);
+  if (exactIndex().count(normalized) != 0) return true;
+  if (foldedIndex().count(foldAscii(normalized)) != 0) return true;
+  static const std::vector<std::string> kPrefixes = {"n", "\u00b5", "u", "m", "c",
+                                                     "d", "h", "k", "M", "G"};
+  for (const std::string& prefix : kPrefixes) {
+    if (normalized.compare(0, prefix.size(), prefix) != 0) continue;
+    if (normalized.size() == prefix.size()) continue;
+    const std::string rest = normalizeUnitToken(normalized.substr(prefix.size()));
+    if (rest.empty()) continue;
+    if (exactIndex().count(rest) != 0) return true;
+    if (foldedIndex().count(foldAscii(rest)) != 0) return true;
+  }
+  return false;
+}
+
+bool runHasTwoUnitTokens(const std::string& run) {
+  int count = 0;
+  size_t start = 0;
+  for (size_t i = 0; i <= run.size(); ++i) {
+    if (i == run.size() || run[i] == '_') {
+      if (isUnitMaterial(run.substr(start, i - start))) ++count;
+      start = i + 1;
+    }
+  }
+  return count >= 2;
+}
+
+std::string canonicalGuardPart(const std::string& part, bool* material) {
+  *material = false;
+  if (!isUnitMaterial(part)) return "";
+  *material = true;
+  const std::vector<const Entry*> whole = lookup(part);
+  if (whole.size() == 1) return whole[0]->unit;
+  if (whole.size() > 1) return normalizeUnitToken(part);
+  std::string base;
+  int exponent = 1;
+  splitTrailingExponent(part, &base, &exponent);
+  const std::string normalizedBase = normalizeUnitToken(base);
+  const std::vector<const Entry*> hits = lookup(normalizedBase);
+  if (hits.size() == 1) return hits[0]->unit + exponentSuffix(exponent);
+  return normalizedBase + exponentSuffix(exponent);
+}
+
+UnitCandidate compositeCandidate(const std::string& unit) {
+  UnitCandidate candidate;
+  if (candidateByUnit(unit, &candidate)) return candidate;
+  candidate = UnitCandidate();
+  candidate.unit = unit;
+  candidate.scalar = false;
+  return candidate;
+}
+
+// The first batch of the units audit: a long run was tried and dropped, and it holds at
+// least two unit tokens — silently falling back to a short suffix (`ug_mL` → `mL`) turns
+// the drop into a confident wrong unit. Say "confirm this" instead.
+bool guardResolution(const std::string& run, const Suffix& span, UnitResolution* out) {
+  if (!runHasTwoUnitTokens(run)) return false;
+  std::vector<std::string> parts;
+  size_t start = 0;
+  for (size_t i = 0; i <= run.size(); ++i) {
+    if (i == run.size() || run[i] == '_') {
+      bool material = false;
+      const std::string canonical = canonicalGuardPart(run.substr(start, i - start), &material);
+      if (material) parts.push_back(canonical);
+      start = i + 1;
+    }
+  }
+  if (parts.size() < 2) return false;
+  std::string product;
+  for (const std::string& part : parts) {
+    if (!product.empty()) product += "\u00b7";
+    product += part;
+  }
+  std::string quotient = parts[0] + "/";
+  for (size_t i = 1; i < parts.size(); ++i) {
+    if (i > 1) quotient += "\u00b7";
+    quotient += parts[i];
+  }
+  std::vector<UnitCandidate> candidates = {compositeCandidate(product),
+                                           compositeCandidate(quotient)};
+  *out = makeAmbiguousCandidates(run, span, candidates);
+  return true;
+}
+
+std::string rtrimWhitespace(const std::string& s) {
+  size_t end = s.size();
+  while (end > 0) {
+    if (isSpaceChar(s[end - 1])) {
+      --end;
+      continue;
+    }
+    if (end >= 2 && isNbspAt(s, end - 2)) {
+      end -= 2;
+      continue;
+    }
+    break;
+  }
+  return s.substr(0, end);
 }
 
 }  // namespace
@@ -518,50 +1259,135 @@ std::string normalizeUnitToken(const std::string& raw) {
 UnitResolution resolveUnit(const std::string& annotation) {
   const std::string text = trimAscii(annotation);
   if (text.empty()) return makeUnknown("", nullptr);
-
   // Suffix spans are measured on the TRIMMED text, but rewriteUnitAnnotation splices the
   // ORIGINAL annotation — shift them back by the leading trim so the offsets line up and
-  // the leading whitespace survives the rewrite instead of being swallowed.
+  // the leading whitespace survives the rewrite instead of being swallowed. (The TS side
+  // now shifts the same way, so the two resolvers agree on spans too.)
   const size_t lead = leadingTrimBytes(annotation);
-  for (const Suffix& trimmed : suffixes(text)) {
-    Suffix suffix = trimmed;
-    suffix.start += lead;
-    suffix.end += lead;
-    const std::string token = normalizeUnitToken(suffix.token);
-    if (token.empty() || isNumericToken(token) || stopTokens().count(foldAscii(token)) != 0) {
-      continue;
+
+  UnitResolution fromBracket;
+  bool hasBracket = false;
+  std::string head = text;
+  BracketSuffix bracket;
+  if (bracketSuffix(text, &bracket)) {
+    head = rtrimWhitespace(text.substr(0, bracket.matchStart));
+    const std::string inner = text.substr(bracket.innerStart, bracket.innerLength);
+    const Suffix span{inner, lead + bracket.innerStart, lead + bracket.innerStart + bracket.innerLength};
+    const ExpressionParse parsed = parseUnitExpression(inner);
+    if (parsed.kind == ExpressionParseKind::Ok) {
+      fromBracket = resolveParsedExpression(parsed.expression, inner, span);
+      hasBracket = true;
+    } else if (parsed.kind == ExpressionParseKind::Ambiguous) {
+      fromBracket = makeAmbiguous(inner, span, parsed.ambiguous);
+      hasBracket = true;
     }
-
-    const auto& overrides = ambiguousTokens();
-    const auto overrideIt = overrides.find(foldAscii(token));
-    if (overrideIt != overrides.end()) {
-      std::vector<const Entry*> candidates;
-      for (const std::string& unit : overrideIt->second) {
-        const auto& byUnit = byUnitIndex();
-        const auto entryIt = byUnit.find(unit);
-        if (entryIt != byUnit.end()) candidates.push_back(entryIt->second);
-      }
-      return makeAmbiguous(token, suffix, candidates);
-    }
-
-    const std::vector<const Entry*> hits = lookup(token);
-    if (hits.empty()) continue;
-    if (hits.size() > 1) return makeAmbiguous(token, suffix, hits);
-
-    const Entry& entry = *hits[0];
-    // Single ASCII letters are index/group names far more often than units (`sensor_a`).
-    if (isSingleLetter(token)) return makeAmbiguous(token, suffix, {&entry});
-    return makeRecognized(entry, token, suffix);
   }
 
+  struct Field {
+    std::string text;
+    size_t start = 0;
+  };
+  std::vector<Field> fields;
+  {
+    size_t start = 0;
+    for (size_t i = 0; i <= head.size(); ++i) {
+      if (i == head.size() || head[i] == '_') {
+        fields.push_back({head.substr(start, i - start), start});
+        start = i + 1;
+      }
+    }
+  }
+
+  UnitResolution fromSlot;
+  bool hasSlot = false;
+  std::string lastDroppedRun;
+  Suffix lastDroppedSpan;
+  bool hasLastDropped = false;
+  for (long count = static_cast<long>(fields.size()); count >= 2; --count) {
+    const size_t from = fields.size() - static_cast<size_t>(count);
+    std::string run = fields[from].text;
+    for (size_t k = from + 1; k < fields.size(); ++k) {
+      run += "_";
+      run += fields[k].text;
+    }
+    const Suffix span{run, lead + fields[from].start, lead + head.size()};
+    const TokenResolution outcome = resolveRunToken(run, span);
+    if (outcome.matched) {
+      fromSlot = outcome.resolution;
+      hasSlot = true;
+      break;
+    }
+    lastDroppedRun = run;
+    lastDroppedSpan = span;
+    hasLastDropped = true;
+  }
+
+  // L4: the trailing single field, before the bracket-vs-suffix decision below — a header
+  // such as `压力_MPa (bar)` states its suffix in that tail and must be compared with the
+  // bracket, not silently outranked by it. The dropped-run guard outranks the tail.
+  if (!hasSlot && fields.size() >= 2) {
+    const Field& tailField = fields.back();
+    if (!tailField.text.empty()) {
+      const Suffix span{tailField.text, lead + tailField.start, lead + head.size()};
+      if (hasLastDropped) {
+        UnitResolution guard;
+        if (guardResolution(lastDroppedRun, lastDroppedSpan, &guard)) {
+          if (hasBracket) return fromBracket;
+          return guard;
+        }
+      }
+      const TokenResolution outcome = resolveTailToken(tailField.text, span);
+      if (outcome.matched) {
+        fromSlot = outcome.resolution;
+        hasSlot = true;
+      }
+    }
+  }
+
+  // Two statements disagree (suffix vs bracket): ask, do not prefer silently.
+  if (hasBracket && hasSlot && fromBracket.state == UnitState::Recognized &&
+      fromSlot.state == UnitState::Recognized && fromBracket.unit != fromSlot.unit) {
+    std::vector<UnitCandidate> reads = {
+        {fromSlot.unit, fromSlot.dimension, fromSlot.factor, fromSlot.scalar},
+        {fromBracket.unit, fromBracket.dimension, fromBracket.factor, fromBracket.scalar},
+    };
+    const Suffix whole{text, lead, lead + text.size()};
+    return makeAmbiguousCandidates(text, whole, reads);
+  }
+  if (hasBracket) return fromBracket;
+  if (hasSlot) return fromSlot;
   return makeUnknown("", nullptr);
 }
 
 bool candidateByUnit(const std::string& unit, UnitCandidate* out) {
   const auto& byUnit = byUnitIndex();
   const auto it = byUnit.find(unit);
-  if (it == byUnit.end()) return false;
-  if (out != nullptr) *out = toCandidate(*it->second);
+  if (it != byUnit.end()) {
+    if (out != nullptr) *out = toCandidate(*it->second);
+    return true;
+  }
+  // Only an operator-bearing string is parsed here: a bare spelling such as `um` is not a
+  // canonical unit id and must stay unresolvable by this lookup. TS parity.
+  if (!hasExpressionMarkers(unit)) return false;
+  const ExpressionParse parsed = parseUnitExpression(unit);
+  if (parsed.kind != ExpressionParseKind::Ok) return false;
+  const std::string key = expressionKey(parsed.expression.factors);
+  UnitCandidate candidate;
+  if (key.empty()) {
+    const auto dim = byUnit.find("1");
+    if (dim == byUnit.end()) return false;
+    candidate = toCandidate(*dim->second);
+  } else {
+    const auto& index = expressionIndex();
+    const auto row = index.find(key);
+    if (row != index.end()) {
+      candidate = toCandidate(*row->second);
+    } else {
+      candidate.unit = printExpression(parsed.expression);
+      candidate.scalar = false;
+    }
+  }
+  if (out != nullptr) *out = candidate;
   return true;
 }
 

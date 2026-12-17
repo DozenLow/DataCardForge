@@ -155,3 +155,60 @@ describe('convertibleUnits (target picker source)', () => {
     expect(pressure).toContain('MPa');
   });
 });
+
+describe('unit resolver — composite expressions (units syntax decision 2026-12-17)', () => {
+  it('asks for a multi-token run instead of falling back to the short token', () => {
+    const resolution = resolveUnit('Conc_ng_mL');
+    expect(resolution.state).toBe('ambiguous');
+    expect(resolution.token).toBe('ng_mL');
+    expect(resolution.candidates.map((candidate) => candidate.unit)).toEqual(['ng·mL', 'ng/mL']);
+    expect(resolution.hint).toBe('compound');
+  });
+
+  it('reads an explicit operator expression as a (label-only) unit', () => {
+    expect(resolveUnit('Accel_m/s2')).toMatchObject({
+      state: 'recognized',
+      unit: 'm/s²',
+      scalar: false,
+    });
+    expect(resolveUnit('浓度_[ug/mL]')).toMatchObject({
+      state: 'recognized',
+      unit: 'µg/mL',
+      scalar: true,
+    });
+    // `m·s` is multiplication, never the registered division spelling `m_s` (m/s).
+    expect(resolveUnit('Velocity_m·s')).toMatchObject({
+      state: 'recognized',
+      unit: 'm·s',
+      scalar: false,
+    });
+    expect(resolveUnit('Velocity_m_s')).toMatchObject({ state: 'recognized', unit: 'm/s' });
+  });
+
+  it('aligns the two resolvers on whole-annotation underscore spellings', () => {
+    expect(resolveUnit('N_m').unit).toBe('N·m');
+    expect(resolveUnit('mm_s').unit).toBe('mm/s');
+    expect(resolveUnit('kPa').state).toBe('unknown');
+  });
+
+  it('asks when the suffix and the bracket disagree', () => {
+    const resolution = resolveUnit('压力_MPa (bar)');
+    expect(resolution.state).toBe('ambiguous');
+    expect(resolution.candidates.map((candidate) => candidate.unit)).toEqual(['MPa', 'bar']);
+    expect(resolution.hint).toBe('conflict');
+  });
+
+  it('accepts a confirmed composite label-only candidate, but not a bare spelling', () => {
+    expect(candidateByUnit('ng/mL')).toMatchObject({
+      unit: 'ng/mL',
+      scalar: false,
+      dimension: null,
+    });
+    expect(candidateByUnit('um')).toBeNull();
+    expect(resolveConfirmed('Conc_ng_mL', 'ng/mL')).toMatchObject({
+      state: 'recognized',
+      unit: 'ng/mL',
+      scalar: false,
+    });
+  });
+});

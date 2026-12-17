@@ -359,6 +359,7 @@ export function MatrixCard({
           y={unitAsk.y}
           token={askedResolution.token}
           candidates={askedResolution.candidates}
+          hint={askedResolution.hint}
           affected={unitBatch.affected}
           excluded={unitBatch.excluded}
           onDismiss={() => setUnitAsk(null)}
