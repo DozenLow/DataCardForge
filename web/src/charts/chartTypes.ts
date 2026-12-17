@@ -28,7 +28,7 @@
  * **errorBar** — both are implemented with ECharts' genuine `custom` series (vector
  * primitives), not with a canvas overlay, which keeps them vector-safe.
  */
-import type { MessageKey } from '../ui/i18n.ts';
+import type { MessageKey } from '../i18n/messages.ts';
 
 export type ChartTypeId =
   | 'line'

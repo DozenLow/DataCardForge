@@ -7,6 +7,9 @@
  * components stay free of DOM plumbing.
  */
 import { MatrixData } from '../core/MatrixData.ts';
+import { downloadBlob } from '../core/download.ts';
+
+export { downloadBlob } from '../core/download.ts';
 import type { ChartSource } from '../charts/chartModel.ts';
 import { FILE_ACCEPT, loadMatrixFile } from '../loaders/FileLoaderFactory.ts';
 import { migrateWorkspace, WorkspaceFormatError } from './migrate.ts';
@@ -139,20 +142,6 @@ export function matrixToCsv(matrix: MatrixData): string {
 function csvField(value: string): string {
   if (/[",\n\r]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
   return value;
-}
-
-/** Trigger a browser download for text or binary payloads. Returns the byte length. */
-export function downloadBlob(filename: string, blob: Blob): number {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  // Give the browser a moment to start the download before revoking.
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return blob.size;
 }
 
 export function downloadText(

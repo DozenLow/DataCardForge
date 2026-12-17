@@ -14,7 +14,7 @@
  * All three end in a browser download so the file lands in the user's downloads folder.
  */
 import { pngToPdf } from './pdf.ts';
-import { downloadBlob } from '../ui/fileActions.ts';
+import { downloadBlob } from '../core/download.ts';
 
 export type ExportType = 'svg' | 'png' | 'pdf';
 
