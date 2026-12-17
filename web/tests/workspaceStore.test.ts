@@ -2802,3 +2802,123 @@ describe('in-flight regressions: summary currency, explicit full load, single cl
     }
   });
 });
+
+describe('summary excludes categorical columns', () => {
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  function stubBackend() {
+    return [
+      vi.spyOn(BackendClient.prototype, 'registerMatrix').mockResolvedValue({
+        ok: true,
+        matrixId: 600,
+        revision: 1,
+      }),
+      vi.spyOn(BackendClient.prototype, 'createNode').mockResolvedValue({
+        ok: true,
+        nodeId: 700,
+        state: 'dirty',
+      }),
+      vi.spyOn(BackendClient.prototype, 'computeNode').mockResolvedValue({
+        ok: true,
+        state: 'done',
+        resultMatrixIds: [910],
+      }),
+      vi.spyOn(BackendClient.prototype, 'getNode').mockResolvedValue({
+        nodeId: 700,
+        state: 'done',
+        params: {},
+        resultMatrixId: 910,
+      }),
+      vi.spyOn(BackendClient.prototype, 'window').mockResolvedValue({
+        ok: true,
+        rows: 1,
+        columns: 1,
+        data: [Float64Array.of(3)],
+        names: ['Value'],
+        totalRows: 1,
+        totalCols: 1,
+      }),
+    ];
+  }
+
+  it('sends only the numeric columns to the summary node', async () => {
+    const spies = stubBackend();
+    try {
+      const mixed = matrix([[1, 0], [2, 1], [3, 0]], ['Value', 'Result']);
+      mixed.setColumnCategories(1, ['OK', 'NG']);
+      const cardId = store().addMatrixCard([{ name: 'categories.csv', matrix: mixed }]);
+      await tick();
+      store().setSummaryOpen(cardId, true);
+      store().computeSummary(cardId);
+      await flush();
+      await flush();
+
+      // Result categories are codes 0/1; the backend cannot know they are labels, so the
+      // node must be told which columns are measurements — never "every column".
+      const create = spies[1].mock.calls.at(-1) as unknown as [
+        unknown,
+        { signatureId: string; params: Record<string, unknown> },
+      ];
+      expect(create[1].signatureId).toBe('builtin:summary');
+      expect(create[1].params.columns).toEqual(['Value']);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('reuses the numeric selection when the statistic filter is patched', async () => {
+    const spies = stubBackend();
+    try {
+      const mixed = matrix([[1, 0], [2, 1]], ['Value', 'Result']);
+      mixed.setColumnCategories(1, ['OK', 'NG']);
+      const cardId = store().addMatrixCard([{ name: 'categories.csv', matrix: mixed }]);
+      await tick();
+      store().setSummaryOpen(cardId, true);
+      store().computeSummary(cardId);
+      await flush();
+      await flush();
+      const patchSpy = vi.spyOn(BackendClient.prototype, 'patchNode').mockResolvedValue({
+        ok: true,
+        nodeId: 700,
+        state: 'dirty',
+      });
+      try {
+        store().toggleSummaryStat(cardId, 'mean');
+        await flush();
+        const patch = patchSpy.mock.calls.at(-1) as unknown as [
+          number,
+          { params: Record<string, unknown> },
+        ];
+        expect(patch[1].params.columns).toEqual(['Value']);
+      } finally {
+        patchSpy.mockRestore();
+      }
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('reports no numeric columns instead of asking the backend to summarise codes', async () => {
+    const spies = stubBackend();
+    try {
+      const mixed = matrix([[0], [1]], ['Result']);
+      mixed.setColumnCategories(0, ['OK', 'NG']);
+      const cardId = store().addMatrixCard([{ name: 'categories-only.csv', matrix: mixed }]);
+      await tick();
+      store().setSummaryOpen(cardId, true);
+      store().computeSummary(cardId);
+      await flush();
+      await flush();
+
+      expect(spies[1]).not.toHaveBeenCalled(); // no summary node for a table of labels
+      expect(store().summaries[cardId]).toMatchObject({
+        status: 'error',
+        code: 'noNumericColumns',
+        result: null,
+      });
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+});

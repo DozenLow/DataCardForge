@@ -2537,12 +2537,37 @@ export function canonicalSummaryStats(requested: readonly string[]): SummaryStat
 /**
  * Parameters a summary node is created/patched with.
  *
- * `columns` is deliberately absent: the backend reads a missing `columns` as "every input
- * column", which is the only column set this panel offers (决策 §五). `stats` always
- * travels, because the row set the panel prints IS this filter — canonical and never empty.
+ * `stats` always travels, because the row set the panel prints IS this filter — canonical
+ * and never empty. `columns` names the NUMERIC columns explicitly: a categorical column is
+ * stored as 0..k-1 codes, and the backend cannot tell from its data that the numbers are
+ * labels (the category metadata lives only in the frontend). Sending every column makes
+ * Summary report a mean of batch codes as if it were a measurement (decision 2026-12-16).
+ * `null`/undefined means the local matrix is not available — fall back to the backend's
+ * "every column" reading rather than inventing a selection.
  */
-function summaryParams(stats: readonly SummaryStatId[]): Record<string, unknown> {
-  return { stats: [...stats] };
+function summaryParams(
+  stats: readonly SummaryStatId[],
+  columns: readonly string[] | null | undefined,
+): Record<string, unknown> {
+  const params: Record<string, unknown> = { stats: [...stats] };
+  if (columns) params.columns = [...columns];
+  return params;
+}
+
+/**
+ * The column keys a Summary node should read: every non-categorical column, spelled the way
+ * the backend matches them (the annotation when present, else the posName). `null` when the
+ * local matrix is unavailable (the caller then leaves `columns` out).
+ */
+function summaryNumericColumns(matrix: MatrixData | undefined): string[] | null {
+  if (!matrix) return null;
+  const names: string[] = [];
+  for (let index = 0; index < matrix.columnCount(); index += 1) {
+    if (matrix.isCategoricalColumn(index)) continue;
+    const column = matrix.column(index);
+    names.push(column.annotation || column.posName);
+  }
+  return names;
 }
 
 /** Merge one patch into a card's panel entry, creating it on first touch. */
@@ -6072,6 +6097,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const state = get();
       const card = state.cards.find((c) => c.id === cardId);
       if (!card || (!isMatrixCard(card) && !isFormulaCard(card))) return;
+      const source = summarySourceOf(card);
+      const columns = summaryNumericColumns(
+        source ? state.matrices.get(source.localMatrixId) : undefined,
+      );
       const entry = state.summaries[cardId] ?? emptySummaryEntry();
       const selected = new Set(entry.stats);
       if (selected.has(stat)) {
@@ -6090,7 +6119,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       // new subset is a definition change: one PATCH, which the backend answers with
       // `dirty` — the panel then says 参数已改 until the user asks for a recompute.
       const nodeId = entry.nodeId;
-      void backendClient.patchNode(nodeId, { params: summaryParams(stats) }).then((result) => {
+      void backendClient.patchNode(nodeId, { params: summaryParams(stats, columns) }).then((result) => {
         if (!result.ok) {
           if (result.code === 'backendUnavailable') {
             set({ backend: { state: 'offline', error: result.code } });
@@ -6126,17 +6155,30 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         // while the request is on the wire (the evaluation itself is synchronous there).
         patchSummary(cardId, { status: 'computing', reason: undefined, code: undefined });
         try {
+          const localMatrix = state.matrices.get(source.localMatrixId);
+          const numericColumns = summaryNumericColumns(localMatrix);
+          if (numericColumns !== null && numericColumns.length === 0) {
+            // The backend refuses an empty `columns` list (badSignatureParams), and "no
+            // numeric column" is a state this panel must say out loud instead of asking
+            // for a table that would sum category codes.
+            patchSummary(cardId, {
+              status: 'error',
+              code: 'noNumericColumns',
+              result: null,
+              computedAt: null,
+            });
+            return;
+          }
           // The panel sums a table the SERVER holds. A data card's file is normally
           // uploaded when it loads; this awaits that upload (or starts it) so a click that
           // beats the upload — or a reconnect — still works instead of doing nothing.
           let serverMatrixId = source.serverMatrixId;
           if (serverMatrixId === null) {
-            const matrix = state.matrices.get(source.localMatrixId);
-            if (matrix) {
+            if (localMatrix) {
               serverMatrixId = await registerUploadedMatrix(
                 source.localMatrixId,
                 source.name,
-                matrix,
+                localMatrix,
               );
             }
           }
@@ -6165,7 +6207,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
                   sourceMatrixId: serverMatrixId,
                 },
               ],
-              { signatureId: SUMMARY_SIGNATURE, params: summaryParams(entry.stats) },
+              { signatureId: SUMMARY_SIGNATURE, params: summaryParams(entry.stats, numericColumns) },
             );
             if (!stillCurrent()) {
               if (created.ok && created.nodeId !== undefined) void backendClient.deleteNode(created.nodeId);
