@@ -43,7 +43,7 @@
 
 ## 收尾
 
-- 收尾：`scripts/build-backend.sh` 已把 `backend/build/dc_backend` 重建到 `3e8d84f`；因用户休息期间
+- 收尾：`scripts/build-backend.sh` 已把 `backend/build/dc_backend` 重建到 `53a43be`（日志提交后再烘一次）；验证用的临时实例是 `3e8d84f` 二进制（两版仅差文档）；因用户休息期间
   不执行提权操作，常驻的 `datacardforge-backend` 尚未重启（`/api/hello` 仍报 `439d98b`）。已用同版本
   二进制在 37998 端口起临时实例验证：`/api/hello` build=`3e8d84f`，`builtin:unit-convert` 的
   `µg/mL → mg/L` 成功（1/2/3 保持不变，1 µg/mL = 1 mg/L），结果列注解改写为 `QC_Conc_mg/L`；
