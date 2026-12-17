@@ -3,7 +3,7 @@
 [![CI](https://github.com/DozenLow/DataCardForge/actions/workflows/ci.yml/badge.svg)](https://github.com/DozenLow/DataCardForge/actions/workflows/ci.yml)
 [![Pages 演示](https://img.shields.io/badge/%E6%BC%94%E7%A4%BA-%E5%89%8D%E7%AB%AF%E5%9C%A8%E7%BA%BF-2ea44f)](https://dozenlow.github.io/DataCardForge/)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
-[![测试](https://img.shields.io/badge/tests-1453%20unit%20%C2%B7%2032%20ctest-brightgreen)](web/tests)
+[![测试](https://img.shields.io/badge/tests-1586%20unit%20%C2%B7%2046%20ctest-brightgreen)](web/tests)
 
 **[English](README.md) | [中文](README.zh-CN.md)**
 
@@ -16,7 +16,7 @@
 </p>
 
 - **作者与权属**：`DozenLow` · GPL-3.0 · 身份、时间线与提交锚点见 [`PROVENANCE.md`](PROVENANCE.md)
-- **实测状态**（2026-11-25）：前端 1453 个单元/DOM 测试（20 个跳过）· 后端 32 个 ctest（4 个 opt-in）· 端到端 102 项检查，全绿
+- **实测状态**（2026-12-17）：前端 1586 个单元/DOM 测试（28 个跳过，77 个文件）· 后端 46 个 ctest（5 个 opt-in）· 端到端 103 项检查，全绿
 - **尚未完成**：函数卡接口稳定、交互未收口；连线 hover 与断线编辑未做。见[状态与已知缺口](#状态与已知缺口)
 
 ## 试一下
@@ -260,8 +260,8 @@ Eigen 3.4 头文件（`sudo apt install build-essential cmake ninja-build libeig
 | 自研虚拟滚动 | 大表渲染 | 无第三方依赖 |
 | Web Worker（`src/loaders/parse.worker.ts`） | 解析离开主线程 | 大文件加载时界面不冻结 |
 | Node.js 22 | 前端运行时、开发服务器、CI | CI 固定 `node-version: 22`；按需 fuzz 门控需 `--experimental-transform-types` |
-| Vitest 5 + jsdom | 单元 / DOM 测试 | 1453 passed，20 skipped |
-| Playwright（Chromium） | 端到端冒烟 | 102 项检查，跑在 `vite preview` 上 |
+| Vitest 5 + jsdom | 单元 / DOM 测试 | 1586 passed，28 skipped（77 个文件） |
+| Playwright（Chromium） | 端到端冒烟 | 103 项检查，跑在 `vite preview` 上 |
 | **C++17**（实测 g++ 15） | 计算后端语言 | `CMAKE_CXX_STANDARD 17`，CMake 3.24+ + Ninja |
 | **Eigen 3.4** | 线性代数/矩阵运算 | Header-only，`find_package(Eigen3 REQUIRED NO_MODULE)` |
 | **原生 socket（POSIX / Winsock）** | 后端 HTTP 服务 | 零第三方网络依赖；Windows 链接 `ws2_32` |
@@ -313,17 +313,17 @@ npm test                  # 单元测试（vitest，含跨层夹具）
 ### 测试
 
 ```bash
-# 前端：typecheck + 1453 个单元/DOM 测试（20 个 skipped）
+# 前端：typecheck + 1586 个单元/DOM 测试（28 个 skipped）
 cd web && npm run typecheck && npm test
 
-# 后端：32 个 ctest 用例（默认 28 个通过，4 个按需压力/fuzz/性能门控 skipped）
+# 后端：46 个 ctest 用例（默认 41 个通过，5 个按需压力/fuzz/性能门控 skipped）
 cd backend && ctest --test-dir build --output-on-failure
 
 # 按需门控：差分 fuzz（随机表达式 TS↔C++ 对拍）与 HTTP 畸形报文压测
 DC_RUN_FUZZ=1 ctest --test-dir build -R diff_fuzz --output-on-failure
 DC_RUN_STRESS=1 ctest --test-dir build -R http_stress --output-on-failure
 
-# 端到端冒烟：102 项检查，跑在生产构建上
+# 端到端冒烟：103 项检查，跑在生产构建上
 cd web && npm run build && npx playwright install chromium   # 浏览器二进制，只需一次
 npx vite preview --port 4173 &                              # 起 web/dist
 node scripts/smoke.mjs http://127.0.0.1:4173
@@ -421,7 +421,7 @@ Windows 上那个控制台窗口是刻意保留的：它就是运行状态（地
 - 平滑算法的更多模式；平滑接入公式卡/函数卡
 - 单位元数据沿派生链传播：摘要列头、关系枚举结果、图轴与导出件都带上已解析的单位（含待确认标记）
 - 检出限/删失数据（`<LOD`/`<LOQ`）：与普通缺失分开记录/计数，并给出不能直接报告均值的提示
-- 按轴独立缩放：滚轮只缩 X 或只缩 Y（现在两轴联动；放大后拟合标注已注明「全部行」）
+- 按轴独立缩放：滚轮只缩 X 或只缩 Y（现在两轴联动；放大后拟合标注已注明「全部有效点」）
 - WebSocket 升级：持久连接替代长轮询，降低状态推送延迟
 
 ## 方向推演画像（开发辅助）
