@@ -581,8 +581,9 @@ function thin(points: ReadonlyArray<{ x: number; y: number }>): Array<[number, n
 }
 
 /**
- * OLS fit line over a scatter. The R²/slope annotation goes in the series name so it
- * appears in the tooltip, and the name is filtered out of the legend by `legendNames`.
+ * OLS fit line over a scatter. The R²/slope annotation travels in the series name so the
+ * tooltip can show it; the name is filtered out of the legend by `legendNames`, and
+ * `buildOption` prints it as a graphic note above the plot so it is visible without hovering.
  */
 function fitOverlay(
   points: Array<{ x: number; y: number }>,
@@ -1835,25 +1836,49 @@ function buildSingleOption(context: BuildContext): EChartsOption {
     ];
   }
 
+  const graphicElements: Array<Record<string, unknown>> = [];
   const pointCounts = displayedPointCounts(context, series);
   if (pointCounts && pointCounts.drawn < pointCounts.total) {
-    option.graphic = [
-      {
-        elements: [
-          {
-            type: 'text',
-            right: 8,
-            top: 6,
-            style: {
-              text: strings.drawnOfTotal(pointCounts.drawn, pointCounts.total),
-              fill: 'rgba(80,80,80,0.88)',
-              font: '10px sans-serif',
-            },
-            z: 100,
-          },
-        ],
+    graphicElements.push({
+      type: 'text',
+      right: 8,
+      top: 6,
+      style: {
+        text: strings.drawnOfTotal(pointCounts.drawn, pointCounts.total),
+        fill: 'rgba(80,80,80,0.88)',
+        font: '10px sans-serif',
       },
-    ];
+      z: 100,
+    });
+  }
+  // B5: the fit line's slope/R² used to live only in a `silent: true` series name that the
+  // legend filter also removed — it was never shown, while the card promised the annotation.
+  // Print every fit overlay's statistics above the plot area instead.
+  const fitNotes = regressionFitNotes(series);
+  if (fitNotes.length > 0) {
+    // One series: the legend already names it, so print just the statistics. Several fits:
+    // keep each series label so the reader can tell which line the numbers describe.
+    const fitText =
+      fitNotes.length === 1
+        ? fitNotes[0].slice(fitNotes[0].indexOf('fit y='))
+        : fitNotes.join('\n');
+    graphicElements.push({
+      type: 'text',
+      left: 70,
+      top: 4,
+      style: {
+        text: fitText,
+        fill: 'rgba(50,50,50,0.92)',
+        font: '10px sans-serif',
+        lineHeight: 13,
+        backgroundColor: 'rgba(255,255,255,0.72)',
+        padding: [2, 4],
+      },
+      z: 101,
+    });
+  }
+  if (graphicElements.length > 0) {
+    option.graphic = [{ elements: graphicElements } as never];
   }
 
   if (isHeatmap) {
@@ -2126,6 +2151,18 @@ function displayedPointCounts(
   }
   const total = resolved.reduce((sum, entry) => sum + entry.points.length, 0);
   return { drawn, total };
+}
+
+/** The fit-line series names carry the regression statistics (`fit y=…, R²=…, n=…`). */
+function regressionFitNotes(series: SeriesOption[]): string[] {
+  const notes: string[] = [];
+  for (const entry of series) {
+    const name = (entry as { name?: unknown }).name;
+    if (typeof name === 'string' && name.includes('fit y=') && !notes.includes(name)) {
+      notes.push(name);
+    }
+  }
+  return notes;
 }
 
 /** Legend entries, excluding the fit lines whose names carry the regression statistics. */

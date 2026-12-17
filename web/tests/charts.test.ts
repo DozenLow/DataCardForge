@@ -1386,3 +1386,23 @@ describe('pngToPdf', () => {
     expect(mask.samples).toEqual(Uint8Array.from([255, 128, 255, 0]));
   });
 });
+
+describe('regression fit annotation is visible on the chart (B5)', () => {
+  it('prints the slope/R² note as a graphic text above the plot', () => {
+    // `keep the fit-line name out of the legend` above already pins that the generated name
+    // never reaches the legend; the user still has to SEE the numbers.
+    const option = buildOption(
+      context('regression', [source('X', ramp), source('Y', wave)]),
+    );
+    const graphic = (option.graphic ?? []) as Array<{
+      elements?: Array<{ style?: { text?: string } }>;
+    }>;
+    const notes = graphic.flatMap((entry) =>
+      (entry.elements ?? [])
+        .map((element) => element.style?.text ?? '')
+        .filter((text) => text.includes('fit y=')),
+    );
+    expect(notes.length).toBeGreaterThan(0);
+    expect(notes[0]).toMatch(/fit y=.*R²=.*n=\d+/);
+  });
+});
