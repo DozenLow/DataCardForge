@@ -5733,7 +5733,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         },
       ];
       const cardId = state.nextCardId;
-      const size = { width: 480, height: 320 };
+      // Room for the three-column layout: the 184px output list and 168px input column
+      // leave the result grid only ~150px at the old 480px width, cutting the five-column
+      // statistics table (C3). Same roomy size as the formula card.
+      const size = { width: 760, height: 520 };
       const spot = placeOnPlane(
         { x: sourceCard.x + sourceCard.width + 32, y: sourceCard.y + 40 },
         size,

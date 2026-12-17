@@ -2369,17 +2369,36 @@ body {
   overflow: hidden;
 }
 
-/* The table scrolls inside the panel: a wide summary must never stretch the card. */
+/* The table scrolls inside the panel: a wide summary must never stretch the card.
+   `min-width: 0` + `max-width: 100%` are the flex-column part of that: without them the
+   item refuses to shrink below the table's min-content width, overflows the body and is
+   clipped by its `overflow: hidden` — a hard cut with no scrollbar. `width: max-content`
+   on the table then keeps every column at its natural width inside the scroll area. */
 .summary-panel__table-wrap {
+  min-width: 0;
+  max-width: 100%;
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--border);
+  border-radius: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.summary-panel__table-wrap::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.summary-panel__table-wrap::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
   border-radius: 4px;
 }
 
 .summary-panel__table {
   border-collapse: collapse;
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   font-family: var(--mono);
   font-size: 11px;
 }
@@ -3248,6 +3267,18 @@ body {
   max-width: 100%;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.script-card__preview::-webkit-scrollbar {
+  height: 8px;
+}
+
+.script-card__preview::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
 }
 
 .script-card__preview-toggle {
@@ -3271,7 +3302,10 @@ body {
   border-collapse: collapse;
   font-family: var(--mono);
   font-size: 10px;
-  max-width: 100%;
+  /* No max-width cap here: a table limited to the container's width would either squeeze
+     nowrap cells or overflow the table itself, leaving the scroll container nothing to
+     scroll. The container above is the scrolling viewport. */
+  flex: 0 0 auto;
 }
 
 .script-card__preview-table th,

@@ -2922,3 +2922,16 @@ describe('summary excludes categorical columns', () => {
     }
   });
 });
+
+describe('relation enumeration card default size (C3)', () => {
+  it('is born roomy enough for the three-column layout', () => {
+    const srcId = store().addMatrixCard([
+      { name: 'xy.csv', matrix: matrix([[1, 2], [2, 4], [3, 5]], ['x', 'y']) },
+    ]);
+    const relationId = store().addRelationEnumCard(srcId, 0)!;
+    const card = store().cards.find((entry) => entry.id === relationId)!;
+    // The old 480px width left ~150px for the result grid between the 168px inputs and the
+    // 184px outputs panel, cutting the five-column statistics table.
+    expect(card.width).toBeGreaterThanOrEqual(720);
+  });
+});
