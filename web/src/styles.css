@@ -821,8 +821,8 @@ body {
      the Export button sat outside the card and could not be clicked (black-box QA,
      2026-12-17). Wrapping lets the hint fall to a second row instead of hiding a control. */
   flex-wrap: wrap;
-  row-gap: 2px;
-  gap: 6px;
+  /* row-gap 2px, column-gap 6px — as one shorthand so a later `gap` cannot undo row-gap. */
+  gap: 2px 6px;
   padding: 4px 6px;
   background: var(--surface-alt);
   border-bottom: 1px solid var(--border);

@@ -47,6 +47,7 @@ describe('layout affordances (2026-12-17 audit)', () => {
   it('lets the chart toolbar wrap so Export stays inside a default-width card', () => {
     const toolbar = rule('.chart-card__toolbar');
     expect(toolbar).toMatch(/flex-wrap:\s*wrap\s*;/);
+    expect(toolbar).toMatch(/gap:\s*2px\s+6px\s*;/);
     expect(rule('.chart-card__spacer')).toMatch(/flex:\s*1 1 0\s*;/);
     expect(rule('.chart-card__hint')).toMatch(/min-width:\s*0\s*;/);
   });
