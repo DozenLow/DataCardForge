@@ -303,8 +303,8 @@
       "state": "ambiguous",
       "token": "ng_mL",
       "candidates": [
-        "ng·mL",
-        "ng/mL"
+        "ng/mL",
+        "ng·mL"
       ]
     },
     {
@@ -312,8 +312,8 @@
       "state": "ambiguous",
       "token": "mL_min",
       "candidates": [
-        "mL·min",
-        "mL/min"
+        "mL/min",
+        "mL·min"
       ]
     },
     {
@@ -321,8 +321,8 @@
       "state": "ambiguous",
       "token": "W_mK",
       "candidates": [
-        "W·mK",
-        "W/mK"
+        "W/mK",
+        "W·mK"
       ]
     },
     {
@@ -330,8 +330,8 @@
       "state": "ambiguous",
       "token": "J_mol",
       "candidates": [
-        "J·mol",
-        "J/mol"
+        "J/mol",
+        "J·mol"
       ]
     },
     {
@@ -339,8 +339,8 @@
       "state": "ambiguous",
       "token": "MPa_bar",
       "candidates": [
-        "MPa·bar",
-        "MPa/bar"
+        "MPa/bar",
+        "MPa·bar"
       ]
     },
     {
@@ -522,8 +522,8 @@
       "state": "ambiguous",
       "token": "mAh_g",
       "candidates": [
-        "mAh·g",
-        "mAh/g"
+        "mAh/g",
+        "mAh·g"
       ]
     },
     {
@@ -531,8 +531,8 @@
       "state": "ambiguous",
       "token": "mg_mL",
       "candidates": [
-        "mg·mL",
-        "mg/mL"
+        "mg/mL",
+        "mg·mL"
       ]
     },
     {
@@ -587,8 +587,8 @@
       "state": "ambiguous",
       "token": "mL_min",
       "candidates": [
-        "mL·min",
-        "mL/min"
+        "mL/min",
+        "mL·min"
       ]
     },
     {

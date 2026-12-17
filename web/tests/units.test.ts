@@ -161,7 +161,7 @@ describe('unit resolver — composite expressions (units syntax decision 2026-12
     const resolution = resolveUnit('Conc_ng_mL');
     expect(resolution.state).toBe('ambiguous');
     expect(resolution.token).toBe('ng_mL');
-    expect(resolution.candidates.map((candidate) => candidate.unit)).toEqual(['ng·mL', 'ng/mL']);
+    expect(resolution.candidates.map((candidate) => candidate.unit)).toEqual(['ng/mL', 'ng·mL']);
     expect(resolution.hint).toBe('compound');
   });
 

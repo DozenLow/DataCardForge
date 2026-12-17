@@ -111,7 +111,49 @@ export function SummaryPanel({ card }: SummaryPanelProps) {
   const entry = useWorkspace((s) => s.summaries[card.id]);
   const setOpen = useWorkspace((s) => s.setSummaryOpen);
   const toggleStat = useWorkspace((s) => s.toggleSummaryStat);
+  const toggleColumn = useWorkspace((s) => s.toggleSummaryColumn);
   const compute = useWorkspace((s) => s.computeSummary);
+  const matrices = useWorkspace((s) => s.matrices);
+
+  // The matrix this panel summarises, for the column filter below: a data card's active
+  // file, or a function card's result table.
+  const sourceMatrix = useMemo(() => {
+    if (isMatrixCard(card)) {
+      const source = card.sources[card.activeSource];
+      return source ? matrices.get(source.matrixId) : undefined;
+    }
+    return isFormulaCard(card) && card.displayMatrixId >= 0
+      ? matrices.get(card.displayMatrixId)
+      : undefined;
+  }, [card, matrices]);
+
+  /**
+   * Numeric columns the user can include. Text/categorical columns are left out entirely
+   * (the backend has no statistic for them); numeric-coded identifiers are listed so they
+   * can be explicitly unchecked.
+   */
+  const columnOptions = useMemo(() => {
+    const options: Array<{ key: string; label: string }> = [];
+    if (!sourceMatrix) return options;
+    for (let index = 0; index < sourceMatrix.columnCount(); index += 1) {
+      if (sourceMatrix.isCategoricalColumn(index)) continue;
+      const column = sourceMatrix.column(index);
+      options.push({
+        key: column.annotation || column.posName,
+        label: column.annotation ? `${column.posName} ${column.annotation}` : column.posName,
+      });
+    }
+    return options;
+  }, [sourceMatrix]);
+
+  const selectedColumnKeys = useMemo(() => {
+    const all = columnOptions.map((option) => option.key);
+    const explicit = entry?.columns ?? null;
+    if (explicit === null) return new Set(all);
+    const chosen = all.filter((key) => explicit.includes(key));
+    // Same fallback as the store: a selection with no surviving key means "all".
+    return new Set(chosen.length > 0 ? chosen : all);
+  }, [columnOptions, entry?.columns]);
 
   const view = summaryViewOf(entry);
   const open = entry?.open ?? false;
@@ -220,6 +262,37 @@ export function SummaryPanel({ card }: SummaryPanelProps) {
     </div>
   );
 
+  /**
+   * Column filter: the summary's default is every numeric column, which still includes a
+   * batch number or QC code stored as digits. These checkboxes are the explicit way to
+   * keep such an identifier out of the mean/SD rows.
+   */
+  const columnPicker =
+    columnOptions.length > 1 ? (
+      <div className="summary-panel__columns" role="group" aria-label={t('summary.columns')}>
+        <span className="summary-panel__columns-title">{t('summary.columns')}</span>
+        {columnOptions.map((option) => {
+          const checked = selectedColumnKeys.has(option.key);
+          const lastOne = checked && selectedColumnKeys.size <= 1;
+          return (
+            <label
+              key={option.key}
+              className="summary-panel__column-option"
+              title={lastOne ? t('summary.columnsLast') : option.label}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={lastOne}
+                onChange={() => toggleColumn(card.id, option.key)}
+              />
+              <span className="summary-panel__column-name">{option.label}</span>
+            </label>
+          );
+        })}
+      </div>
+    ) : null;
+
   return (
     <section
       className="summary-panel summary-panel--open"
@@ -304,6 +377,7 @@ export function SummaryPanel({ card }: SummaryPanelProps) {
               </table>
             </div>
           )}
+          {columnPicker}
           {statPicker}
         </div>
       ) : null}
@@ -313,6 +387,7 @@ export function SummaryPanel({ card }: SummaryPanelProps) {
           {/* No table, no zeros: the bar already names the cause, so the body says what the
               emptiness means and leaves the action to the button up there. */}
           <p className="summary-panel__banner">{t('summary.staleBody')}</p>
+          {columnPicker}
           {statPicker}
         </div>
       ) : null}

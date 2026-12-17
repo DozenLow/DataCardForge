@@ -2899,6 +2899,53 @@ describe('summary excludes categorical columns', () => {
     }
   });
 
+  it('lets the user exclude a numeric-coded identifier from the columns', async () => {
+    const spies = stubBackend();
+    try {
+      // Batch is a numeric code, not a measurement; metadata cannot tell it apart from a
+      // real numeric column, so the panel's column filter is the explicit way to drop it.
+      const mixed = matrix([[101, 1.5], [102, 2.5], [103, 3.5]], ['Batch', 'Value']);
+      const cardId = store().addMatrixCard([{ name: 'codes.csv', matrix: mixed }]);
+      await tick();
+      store().setSummaryOpen(cardId, true);
+      store().computeSummary(cardId);
+      await flush();
+      await flush();
+      const create = spies[1].mock.calls.at(-1) as unknown as [
+        unknown,
+        { params: Record<string, unknown> },
+      ];
+      expect(create[1].params.columns).toEqual(['Batch', 'Value']);
+
+      const patchSpy = vi.spyOn(BackendClient.prototype, 'patchNode').mockResolvedValue({
+        ok: true,
+        nodeId: 700,
+        state: 'dirty',
+      });
+      try {
+        store().toggleSummaryColumn(cardId, 'Batch');
+        await flush();
+        const patch = patchSpy.mock.calls.at(-1) as unknown as [
+          number,
+          { params: Record<string, unknown> },
+        ];
+        expect(patch[1].params.columns).toEqual(['Value']);
+        expect(store().summaries[cardId]).toMatchObject({
+          columns: ['Value'],
+          status: 'dirty',
+          result: null,
+        });
+        // The last column cannot be unchecked: that would be badSignatureParams on the wire.
+        store().toggleSummaryColumn(cardId, 'Value');
+        expect(store().summaries[cardId].columns).toEqual(['Value']);
+      } finally {
+        patchSpy.mockRestore();
+      }
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it('reports no numeric columns instead of asking the backend to summarise codes', async () => {
     const spies = stubBackend();
     try {

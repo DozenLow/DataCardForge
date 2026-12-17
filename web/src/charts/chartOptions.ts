@@ -105,6 +105,8 @@ export interface BuildContext {
     outliers: string;
     secondAxis: string;
     drawnOfTotal: (drawn: number, total: number) => string;
+    /** Suffix of the fit annotation: the fit covers every row, not the zoomed window. */
+    allRows?: string;
     /** Legend name for the backend fit curve (the fit itself is computed server-side). */
     backendFit: string;
     /** Legend names for the two bands; they claim different things, so they never share one. */
@@ -517,7 +519,7 @@ function scatterSeries(context: BuildContext): SeriesOption[] {
       animation: false,
     });
     if (config.showFitLine && !config.analysis) {
-      const fit = fitOverlay(entry.points, entry.label, index, config);
+      const fit = fitOverlay(entry.points, entry.label, index, config, context?.strings.allRows);
       if (fit) out.push(fit);
     }
   });
@@ -541,7 +543,7 @@ function regressionSeries(context: BuildContext): SeriesOption[] {
       animation: false,
     });
     if (!config.analysis) {
-      const fit = fitOverlay(entry.points, entry.label, index, config);
+      const fit = fitOverlay(entry.points, entry.label, index, config, context.strings.allRows);
       if (fit) out.push(fit);
     }
   });
@@ -590,6 +592,7 @@ function fitOverlay(
   label: string,
   index: number,
   config: ChartConfig,
+  allRows = 'all rows',
 ): SeriesOption | null {
   const clean = points.filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
   if (clean.length < 2) return null;
@@ -613,9 +616,15 @@ function fitOverlay(
   }
 
   const sign = fit.intercept >= 0 ? '+' : '−';
+  // Six significant digits, trailing zeros dropped: four digits turned a real 0.9999958
+  // into 1.0000 and a 2.50046 slope into 2.500, which personas with calibration curves
+  // could not report, while exact fits should still read `2x+3`. The suffix states the
+  // fit's range: zooming the view never refits, so a zoomed chart must not read as a
+  // window fit.
+  const fitNumber = (value: number): string => String(Number(value.toPrecision(6)));
   const name =
-    `${label} — fit y=${fit.slope.toPrecision(4)}x${sign}${Math.abs(fit.intercept).toPrecision(4)}, ` +
-    `R²=${fit.r2.toFixed(4)}, n=${fit.n}`;
+    `${label} — fit y=${fitNumber(fit.slope)}x${sign}${fitNumber(Math.abs(fit.intercept))}, ` +
+    `R²=${fitNumber(fit.r2)}, n=${fit.n} (${allRows})`;
 
   void config;
   return {
@@ -1884,8 +1893,11 @@ function buildSingleOption(context: BuildContext): EChartsOption {
         : fitNotes.join('\n');
     graphicElements.push({
       type: 'text',
-      left: 70,
-      top: 4,
+      // Right-aligned above the plot: the old left:70 anchor sat on the Y-axis title
+      // ("Value" became "Valu fit y=..."). If the drawn-of-total note is there too, stack
+      // the fit note under it.
+      right: 8,
+      top: pointCounts && pointCounts.drawn < pointCounts.total ? 22 : 4,
       style: {
         text: fitText,
         fill: 'rgba(50,50,50,0.92)',
@@ -2160,8 +2172,21 @@ function buildComposedOption(context: BuildContext): EChartsOption {
  * entries it hides. Return a copy of the option whose legend is a plain (wrapping) legend
  * holding every entry, with the grid's bottom margin grown to fit its rows. The live chart
  * keeps its scrolling legend; the caller renders this copy into an offscreen instance.
+ *
+ * With dozens of series the wrapped legend can be taller than the card; the plot would be
+ * squeezed to nothing. The returned `height` grows instead, so the extra legend rows get
+ * their own space below a still-readable plot.
  */
-export function withExportLegend(option: EChartsOption, chartWidth: number): EChartsOption {
+export interface ExportLegendLayout {
+  option: EChartsOption;
+  height: number;
+}
+
+export function withExportLegend(
+  option: EChartsOption,
+  chartWidth: number,
+  chartHeight = 0,
+): ExportLegendLayout {
   const legend = option.legend as
     | {
         type?: string;
@@ -2173,7 +2198,9 @@ export function withExportLegend(option: EChartsOption, chartWidth: number): ECh
   const names = Array.isArray(legend?.data)
     ? legend.data.filter((entry): entry is string => typeof entry === 'string')
     : [];
-  if (!legend || legend.type !== 'scroll' || names.length === 0) return option;
+  if (!legend || legend.type !== 'scroll' || names.length === 0) {
+    return { option, height: chartHeight };
+  }
 
   const fontSize = legend.textStyle?.fontSize ?? 11;
   const estimatedItemWidth = (name: string): number =>
@@ -2193,19 +2220,31 @@ export function withExportLegend(option: EChartsOption, chartWidth: number): ECh
   const legendHeight = rows * (fontSize + 10) + 6;
 
   const grid = option.grid as { bottom?: unknown } | Array<{ bottom?: unknown }> | undefined;
-  const nextGrid =
-    grid && !Array.isArray(grid)
-      ? {
-          ...grid,
-          bottom: Math.max(typeof grid.bottom === 'number' ? grid.bottom : 80, legendHeight + 18),
-        }
-      : grid;
+  let nextGrid = grid;
+  let height = chartHeight;
+  if (grid && !Array.isArray(grid)) {
+    const baseBottom = typeof grid.bottom === 'number' ? grid.bottom : 80;
+    const bottom = Math.max(baseBottom, legendHeight + 18);
+    nextGrid = { ...grid, bottom };
+    // Grid top plus a readable plot plus the legend margin must fit the canvas.
+    const needed = 32 + 120 + bottom;
+    height = Math.max(chartHeight, needed);
+  } else if (Array.isArray(grid)) {
+    // Composed panels sit in percentage rects with a 13% bottom margin; grow the canvas
+    // until that margin can hold the wrapped legend below the panels.
+    height = Math.max(chartHeight, Math.ceil((legendHeight + 12) / 0.13));
+  } else {
+    height = Math.max(chartHeight, 32 + 120 + legendHeight + 18);
+  }
 
   return {
-    ...option,
-    legend: { ...legend, type: 'plain', bottom: 6, data: [...names] },
-    grid: nextGrid,
-  } as EChartsOption;
+    option: {
+      ...option,
+      legend: { ...legend, type: 'plain', bottom: 6, data: [...names] },
+      grid: nextGrid,
+    } as EChartsOption,
+    height,
+  };
 }
 
 function displayedPointCounts(

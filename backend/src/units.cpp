@@ -1219,8 +1219,10 @@ bool guardResolution(const std::string& run, const Suffix& span, UnitResolution*
     if (i > 1) quotient += "\u00b7";
     quotient += parts[i];
   }
-  std::vector<UnitCandidate> candidates = {compositeCandidate(product),
-                                           compositeCandidate(quotient)};
+  // Quotient first, matching web/src/core/units.ts: a concentration/rate header almost
+  // always means the division reading.
+  std::vector<UnitCandidate> candidates = {compositeCandidate(quotient),
+                                           compositeCandidate(product)};
   *out = makeAmbiguousCandidates(run, span, candidates);
   return true;
 }

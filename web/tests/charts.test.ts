@@ -897,7 +897,7 @@ describe('buildOption axis selection', () => {
     const fit = series.find((entry) => entry.type === 'line') as { name: string };
 
     expect(fit.name).toContain('n=40000');
-    expect(fit.name).toContain('y=2.000x+3.000');
+    expect(fit.name).toContain('y=2x+3');
   });
 
   it('labels downsampled plots with drawn and total point counts', () => {
@@ -1433,13 +1433,15 @@ describe('chart export legend (E1)', () => {
     expect(legend.type).toBe('scroll');
     expect(legend.data).toHaveLength(12);
 
-    const exported = withExportLegend(option, 360);
+    const { option: exported, height } = withExportLegend(option, 360, 200);
     const exportLegend = exported.legend as { type?: string; data?: string[] };
     expect(exportLegend.type).toBe('plain');
     expect(exportLegend.data).toEqual(legend.data);
-    // The roomy bottom margin leaves space for the wrapped rows.
+    // The roomy bottom margin leaves space for the wrapped rows, and the canvas grows
+    // instead of letting a 12-row legend squeeze the plot to nothing.
     const grid = exported.grid as { bottom?: number };
     expect(grid.bottom).toBeGreaterThan((option.grid as { bottom?: number }).bottom ?? 0);
+    expect(height).toBeGreaterThan(200);
     // Pure: the live option keeps its scrolling legend.
     expect((option.legend as { type?: string }).type).toBe('scroll');
   });

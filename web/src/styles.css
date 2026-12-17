@@ -2470,6 +2470,34 @@ body {
   accent-color: var(--accent);
 }
 
+/* The column filter reuses the statistic filter's shape; the class names stay separate so
+   tests and the checkboxes' "last one" rule never describe the wrong group. */
+.summary-panel__columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 2px 0;
+}
+
+.summary-panel__columns-title {
+  color: var(--text-dim);
+}
+
+.summary-panel__column-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--mono);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.summary-panel__column-option input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .summary-panel__banner,
 .summary-panel__empty,
 .summary-panel__error {

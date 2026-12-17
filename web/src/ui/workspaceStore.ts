@@ -268,6 +268,12 @@ export interface SummaryPanelEntry {
   open: boolean;
   /** Chosen subset of the catalog: always canonical (catalog order) and never empty. */
   stats: SummaryStatId[];
+  /**
+   * Explicit column keys to summarise, in source order; `null` means "all non-categorical
+   * columns". Numeric-coded identifiers (a batch number stored as 101, 102, …) cannot be
+   * detected from the metadata, so the panel lets the user deselect them here.
+   */
+  columns: string[] | null;
   /** The ONE backend node behind this panel; `null` until the first 计算. */
   nodeId: number | null;
   /** Local matrix the node is bound to; a new source means a new binding. */
@@ -1560,6 +1566,11 @@ interface WorkspaceState {
    */
   toggleSummaryStat: (cardId: number, stat: SummaryStatId) => void;
   /**
+   * Include/exclude one numeric column from the summary. Never empties the selection; an
+   * excluded column stays excluded for this panel until the source changes.
+   */
+  toggleSummaryColumn: (cardId: number, key: string) => void;
+  /**
    * The ONE trigger for `builtin:summary`: create this card's node on the first call,
    * then `POST /api/nodes/{id}/compute` and pull the result table from the backend.
    * There is no second entry point and no local arithmetic.
@@ -2512,6 +2523,7 @@ function emptySummaryEntry(): SummaryPanelEntry {
   return {
     open: false,
     stats: [...SUMMARY_STATS],
+    columns: null,
     nodeId: null,
     boundMatrixId: null,
     status: 'idle',
@@ -2568,6 +2580,21 @@ function summaryNumericColumns(matrix: MatrixData | undefined): string[] | null 
     names.push(column.annotation || column.posName);
   }
   return names;
+}
+
+/**
+ * The columns a Summary node should read: the explicit user selection when it still has
+ * keys in the current matrix, otherwise every non-categorical column. A selection with no
+ * surviving key (e.g. after the file changed) falls back rather than sending an empty list.
+ */
+function summarySelectedColumns(
+  entry: SummaryPanelEntry,
+  numeric: string[] | null,
+): string[] | null {
+  if (numeric === null) return null;
+  if (entry.columns === null) return numeric;
+  const selected = numeric.filter((key) => entry.columns?.includes(key));
+  return selected.length > 0 ? selected : numeric;
 }
 
 /** Merge one patch into a card's panel entry, creating it on first touch. */
@@ -2688,6 +2715,7 @@ function releaseSummaryNode(cardId: number): Promise<void> | null {
   patchSummary(cardId, {
     nodeId: null,
     boundMatrixId: null,
+    columns: null,
     status: 'idle',
     reason: undefined,
     code: undefined,
@@ -6101,10 +6129,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const card = state.cards.find((c) => c.id === cardId);
       if (!card || (!isMatrixCard(card) && !isFormulaCard(card))) return;
       const source = summarySourceOf(card);
-      const columns = summaryNumericColumns(
+      const numeric = summaryNumericColumns(
         source ? state.matrices.get(source.localMatrixId) : undefined,
       );
       const entry = state.summaries[cardId] ?? emptySummaryEntry();
+      const columns = summarySelectedColumns(entry, numeric);
       const selected = new Set(entry.stats);
       if (selected.has(stat)) {
         // Never send an empty `stats`: the backend answers `badSignatureParams`, and "no
@@ -6139,6 +6168,50 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       });
     },
 
+    toggleSummaryColumn(cardId, key) {
+      const state = get();
+      const card = state.cards.find((c) => c.id === cardId);
+      if (!card || (!isMatrixCard(card) && !isFormulaCard(card))) return;
+      const source = summarySourceOf(card);
+      const numeric = summaryNumericColumns(
+        source ? state.matrices.get(source.localMatrixId) : undefined,
+      );
+      if (numeric === null || numeric.length === 0 || !numeric.includes(key)) return;
+      const entry = state.summaries[cardId] ?? emptySummaryEntry();
+      const current = summarySelectedColumns(entry, numeric) ?? numeric;
+      const nextSet = new Set(current);
+      if (nextSet.has(key)) {
+        // Never send an empty `columns`: the backend answers `badSignatureParams` and
+        // "no columns" is the same visible error as "no numeric column" already is.
+        if (nextSet.size <= 1) return;
+        nextSet.delete(key);
+      } else {
+        nextSet.add(key);
+      }
+      // Source order, whatever order the checkboxes were clicked in.
+      const next = numeric.filter((name) => nextSet.has(name));
+      patchSummary(cardId, { columns: next });
+      if (entry.nodeId === null) return;
+      const nodeId = entry.nodeId;
+      void backendClient
+        .patchNode(nodeId, { params: summaryParams(entry.stats, next) })
+        .then((result) => {
+          if (!result.ok) {
+            if (result.code === 'backendUnavailable') {
+              set({ backend: { state: 'offline', error: result.code } });
+            } else {
+              patchSummary(cardId, {
+                status: 'error',
+                code: result.code ?? 'internalError',
+                result: null,
+              });
+            }
+            return;
+          }
+          patchSummary(cardId, { status: 'dirty', reason: 'definitionChanged', result: null });
+        });
+    },
+
     computeSummary(cardId) {
       void (async () => {
         const state = get();
@@ -6160,7 +6233,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         try {
           const localMatrix = state.matrices.get(source.localMatrixId);
           const numericColumns = summaryNumericColumns(localMatrix);
-          if (numericColumns !== null && numericColumns.length === 0) {
+          const columns = summarySelectedColumns(entry, numericColumns);
+          if (columns !== null && columns.length === 0) {
             // The backend refuses an empty `columns` list (badSignatureParams), and "no
             // numeric column" is a state this panel must say out loud instead of asking
             // for a table that would sum category codes.
@@ -6210,7 +6284,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
                   sourceMatrixId: serverMatrixId,
                 },
               ],
-              { signatureId: SUMMARY_SIGNATURE, params: summaryParams(entry.stats, numericColumns) },
+              { signatureId: SUMMARY_SIGNATURE, params: summaryParams(entry.stats, columns) },
             );
             if (!stillCurrent()) {
               if (created.ok && created.nodeId !== undefined) void backendClient.deleteNode(created.nodeId);

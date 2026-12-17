@@ -862,7 +862,10 @@ function guardCandidates(run: string): UnitCandidate[] {
   if (parts.length < 2) return [];
   const product = parts.join('·');
   const quotient = `${parts[0]}/${parts.slice(1).join('·')}`;
-  return [compositeCandidate(product), compositeCandidate(quotient)];
+  // Quotient first: a concentration/rate/conductivity header almost always means the
+  // division reading, so the first candidate should be the safe default. Both are still
+  // offered; nothing is auto-confirmed.
+  return [compositeCandidate(quotient), compositeCandidate(product)];
 }
 
 /**
