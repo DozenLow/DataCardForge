@@ -91,7 +91,7 @@ std::vector<Entry> extras() {
       {"d", "time", 86400.0, true, {"d"}},
       // 1.0/60.0, written as the same expression as TS so the compile-time constant is the
       // same double (a literal 0.016666666666666666 would also be, but this cannot drift).
-      {"rpm", "frequency", 1.0 / 60.0, true, {"rpm"}},
+      {"rpm", "frequency", 1.0 / 60.0, true, {"rpm", "r/min"}},
       {"L/min", "flow", 1e-3 / 60.0, true, {"L/min", "L_min", "lpm"}},
       {"m/s", "velocity", 1.0, true, {"m/s", "m_s", "ms"}},
       {"mm/s", "velocity", 1e-3, true, {"mm/s", "mm_s"}},
@@ -175,10 +175,11 @@ const std::vector<Entry>& registry() {
   return kEntries;
 }
 
-// ASCII-only lower-casing, because JS `String.prototype.toLowerCase` only ever *adds* a mapping
-// for non-ASCII (µ → µ, ℃ → ℃ in this table), so an ASCII fold reproduces every key the
-// registry actually contains while staying independent of the host locale. std::tolower is
-// deliberately not used: it is locale-sensitive and would fold `I` to a dotless `ı` under tr_TR.
+// ASCII-only lower-casing, matching the TS resolver's `foldCase`. Non-ASCII unit symbols
+// (Ω, µ, µε, ℃) must match exactly: JS `toLowerCase` also folds Greek capitals (Ω → ω,
+// Ε → ε), which this byte-level resolver must not do, or TS and C++ would disagree on
+// headers such as `Impedance_kω` / `x_µΕ`. std::tolower is deliberately not used: it is
+// locale-sensitive and would fold `I` to a dotless `ı` under tr_TR.
 std::string foldAscii(const std::string& s) {
   std::string out = s;
   for (char& ch : out) {
@@ -1275,13 +1276,24 @@ UnitResolution resolveUnit(const std::string& annotation) {
     head = rtrimWhitespace(text.substr(0, bracket.matchStart));
     const std::string inner = text.substr(bracket.innerStart, bracket.innerLength);
     const Suffix span{inner, lead + bracket.innerStart, lead + bracket.innerStart + bracket.innerLength};
-    const ExpressionParse parsed = parseUnitExpression(inner);
-    if (parsed.kind == ExpressionParseKind::Ok) {
-      fromBracket = resolveParsedExpression(parsed.expression, inner, span);
+    // An explicit bracket may be a registered spelling that contains an operator
+    // (`[r/min]` → rpm); consult spellings before composing atoms, like the tail path.
+    const std::vector<const Entry*> direct = lookupSpelling(normalizeUnitToken(inner));
+    if (direct.size() == 1) {
+      fromBracket = makeRecognized(*direct[0], inner, span);
       hasBracket = true;
-    } else if (parsed.kind == ExpressionParseKind::Ambiguous) {
-      fromBracket = makeAmbiguous(inner, span, parsed.ambiguous);
+    } else if (direct.size() > 1) {
+      fromBracket = makeAmbiguous(inner, span, direct);
       hasBracket = true;
+    } else {
+      const ExpressionParse parsed = parseUnitExpression(inner);
+      if (parsed.kind == ExpressionParseKind::Ok) {
+        fromBracket = resolveParsedExpression(parsed.expression, inner, span);
+        hasBracket = true;
+      } else if (parsed.kind == ExpressionParseKind::Ambiguous) {
+        fromBracket = makeAmbiguous(inner, span, parsed.ambiguous);
+        hasBracket = true;
+      }
     }
   }
 
@@ -1334,8 +1346,21 @@ UnitResolution resolveUnit(const std::string& annotation) {
       if (hasLastDropped) {
         UnitResolution guard;
         if (guardResolution(lastDroppedRun, lastDroppedSpan, &guard)) {
-          if (hasBracket) return fromBracket;
-          return guard;
+          if (!hasBracket) return guard;
+          if (fromBracket.state != UnitState::Recognized) return fromBracket;
+          // The bracket names one of the guarded readings → it confirms that reading.
+          bool confirms = false;
+          for (const UnitCandidate& candidate : guard.candidates) {
+            if (candidate.unit == fromBracket.unit) confirms = true;
+          }
+          if (confirms) return fromBracket;
+          // Otherwise the bracket disagrees with every guarded reading; ask instead of
+          // silently preferring the bracket (TS parity with units.ts).
+          std::vector<UnitCandidate> reads = guard.candidates;
+          reads.push_back(
+              {fromBracket.unit, fromBracket.dimension, fromBracket.factor, fromBracket.scalar});
+          const Suffix whole{text, lead, lead + text.size()};
+          return makeAmbiguousCandidates(text, whole, reads);
         }
       }
       const TokenResolution outcome = resolveTailToken(tailField.text, span);

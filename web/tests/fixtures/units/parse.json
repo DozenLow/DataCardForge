@@ -596,6 +596,67 @@
       "state": "recognized",
       "unit": "m/s²",
       "scalar": false
+    },
+    {
+      "annotation": "Impedance_kΩ",
+      "state": "recognized",
+      "unit": "kΩ",
+      "scalar": true
+    },
+    {
+      "annotation": "Impedance_kω",
+      "state": "unknown"
+    },
+    {
+      "annotation": "Impedance_kΩ",
+      "state": "unknown"
+    },
+    {
+      "annotation": "x_Ω",
+      "state": "recognized",
+      "unit": "Ω",
+      "scalar": true
+    },
+    {
+      "annotation": "x_ω",
+      "state": "unknown"
+    },
+    {
+      "annotation": "x_µε",
+      "state": "recognized",
+      "unit": "µε",
+      "scalar": true
+    },
+    {
+      "annotation": "x_µΕ",
+      "state": "unknown"
+    },
+    {
+      "annotation": "Conc_mg_mL (mg/L)",
+      "state": "ambiguous",
+      "token": "Conc_mg_mL (mg/L)",
+      "candidates": [
+        "mg/mL",
+        "mg·mL",
+        "mg/L"
+      ]
+    },
+    {
+      "annotation": "Conc_ng_mL (ng/mL)",
+      "state": "recognized",
+      "unit": "ng/mL"
+    },
+    {
+      "annotation": "Speed_[r/min]",
+      "state": "recognized",
+      "unit": "rpm",
+      "scalar": true
+    },
+    {
+      "annotation": "转速_r/min",
+      "state": "recognized",
+      "unit": "rpm",
+      "scalar": true
     }
   ]
 }

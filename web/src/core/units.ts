@@ -64,6 +64,19 @@ function normalizeToken(raw: string): string {
   return raw.trim().replace(/\u03bc/g, '\u00b5');
 }
 
+
+/**
+ * Case fold for unit tokens — ASCII letters only, matching the C++ resolver's `foldAscii`.
+ *
+ * JS `toLowerCase` also folds non-ASCII (Ω -> ω, Greek capitals -> Greek smalls), which the
+ * C++ bytes-level resolver does not do; that divergence would make the two tiers disagree on
+ * headers such as `Impedance_ω` or `x_µΕ`. Unit symbols are case-significant outside ASCII
+ * (Ω, µε), so both tiers fold only A–Z and require every other character to match exactly.
+ */
+function foldCase(raw: string): string {
+  return raw.replace(/[A-Z]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 32));
+}
+
 /** Exported so group matching compares tokens the same way the resolver normalises them. */
 export function normalizeUnitToken(raw: string): string {
   return normalizeToken(raw);
@@ -151,7 +164,7 @@ const EXTRAS: readonly ExtraDef[] = [
   { unit: 'min', dimension: 'time', factor: 60, scalar: true, spellings: ['min'] },
   { unit: 'h', dimension: 'time', factor: 3600, scalar: true, spellings: ['h'] },
   { unit: 'd', dimension: 'time', factor: 86400, scalar: true, spellings: ['d'] },
-  { unit: 'rpm', dimension: 'frequency', factor: 1 / 60, scalar: true, spellings: ['rpm'] },
+  { unit: 'rpm', dimension: 'frequency', factor: 1 / 60, scalar: true, spellings: ['rpm', 'r/min'] },
   {
     unit: 'L/min',
     dimension: 'flow',
@@ -302,7 +315,7 @@ const FOLDED: ReadonlyMap<string, readonly Entry[]> = (() => {
   const map = new Map<string, Entry[]>();
   for (const entry of entries) {
     for (const spelling of entry.spellings) {
-      const key = spelling.toLowerCase();
+      const key = foldCase(spelling);
       const bucket = map.get(key);
       if (!bucket) map.set(key, [entry]);
       else if (!bucket.includes(entry)) bucket.push(entry);
@@ -399,7 +412,7 @@ function foldKey(raw: string): string {
   let folded = raw.replace(/\s+/g, '').replace(/\u03bc/g, '\u00b5');
   folded = [...folded].map((ch) => SUPERSCRIPT_TO_ASCII[ch] ?? ch).join('');
   folded = folded.replace(/\^/g, '').replace(/[·*×/]/g, '_');
-  return folded.toLowerCase();
+  return foldCase(folded);
 }
 
 /** Folded-key bucket index, built from every registered spelling (legacy lookup only). */
@@ -490,7 +503,7 @@ function resolveExpressionAtom(token: string): AtomOutcome {
     return { kind: 'entry', entry: DIMENSIONLESS };
   }
   const normalized = normalizeToken(token);
-  const override = AMBIGUOUS_TOKENS.get(normalized.toLowerCase());
+  const override = AMBIGUOUS_TOKENS.get(foldCase(normalized));
   if (override) {
     const found: Entry[] = [];
     for (const unit of override) {
@@ -501,7 +514,7 @@ function resolveExpressionAtom(token: string): AtomOutcome {
   }
   const exact = EXACT.get(normalized);
   if (exact) return { kind: 'entry', entry: exact };
-  const folded = FOLDED.get(normalized.toLowerCase()) ?? [];
+  const folded = FOLDED.get(foldCase(normalized)) ?? [];
   if (folded.length === 1) return { kind: 'entry', entry: folded[0] };
   if (folded.length > 1) return { kind: 'ambiguous', entries: folded };
   return { kind: 'none' };
@@ -743,7 +756,7 @@ function recognized(entry: Entry, token: string, span: Suffix): UnitResolution {
 function lookupSpelling(token: string): readonly Entry[] {
   const exact = EXACT.get(token);
   if (exact) return [exact];
-  return FOLDED.get(token.toLowerCase()) ?? [];
+  return FOLDED.get(foldCase(token)) ?? [];
 }
 
 /** Legacy lookup: exact, case-folded, then the folded-key index (slashes/dots/underscores). */
@@ -751,7 +764,7 @@ function lookup(token: string): readonly Entry[] {
   const normalized = normalizeToken(token);
   const exact = EXACT.get(normalized);
   if (exact) return [exact];
-  const folded = FOLDED.get(normalized.toLowerCase()) ?? [];
+  const folded = FOLDED.get(foldCase(normalized)) ?? [];
   if (folded.length > 0) return folded;
   return keyedIndex().get(foldKey(normalized)) ?? [];
 }
@@ -759,10 +772,10 @@ function lookup(token: string): readonly Entry[] {
 /** Resolve one legacy token (no operators): exact, folded, semantic override, single letter. */
 function resolveLegacyToken(token: string, span: Suffix): UnitResolution | null {
   const normalized = normalizeToken(token);
-  if (normalized === '' || NUMERIC.test(normalized) || STOP_TOKENS.has(normalized.toLowerCase())) {
+  if (normalized === '' || NUMERIC.test(normalized) || STOP_TOKENS.has(foldCase(normalized))) {
     return null;
   }
-  const override = AMBIGUOUS_TOKENS.get(normalized.toLowerCase());
+  const override = AMBIGUOUS_TOKENS.get(foldCase(normalized));
   if (override) {
     const candidates: Entry[] = [];
     for (const unit of override) {
@@ -811,15 +824,15 @@ function splitTrailingExponent(part: string): { base: string; exponent: number }
 function isUnitMaterial(part: string): boolean {
   if (part === '') return false;
   if (NUMERIC.test(part)) return false;
-  if (STOP_TOKENS.has(part.toLowerCase())) return false;
+  if (STOP_TOKENS.has(foldCase(part))) return false;
   const { base } = splitTrailingExponent(part);
   if (base === '') return false;
   const normalized = normalizeToken(base);
-  if (EXACT.has(normalized) || (FOLDED.get(normalized.toLowerCase())?.length ?? 0) > 0) return true;
+  if (EXACT.has(normalized) || (FOLDED.get(foldCase(normalized))?.length ?? 0) > 0) return true;
   for (const prefix of ['n', 'µ', 'u', 'm', 'c', 'd', 'h', 'k', 'M', 'G']) {
     if (normalized.startsWith(prefix)) {
       const rest = normalizeToken(normalized.slice(prefix.length));
-      if (rest !== '' && (EXACT.has(rest) || (FOLDED.get(rest.toLowerCase())?.length ?? 0) > 0)) {
+      if (rest !== '' && (EXACT.has(rest) || (FOLDED.get(foldCase(rest))?.length ?? 0) > 0)) {
         return true;
       }
     }
@@ -921,9 +934,17 @@ export function resolveUnit(annotation: string): UnitResolution {
         start: lead + base + offset,
         end: lead + base + offset + inner.length,
       };
-      const parsed = parseUnitExpression(inner);
-      if (parsed.kind === 'ok') fromBracket = resolveParsedExpression(parsed.expression, inner, span);
-      else if (parsed.kind === 'ambiguous') fromBracket = ambiguous(inner, span, parsed.entries);
+      // An explicit bracket may be a registered spelling that contains an operator
+      // (`[r/min]` → rpm). Consult spellings before composing atoms, exactly like the tail
+      // token path, so such an alias is never silently dropped.
+      const direct = lookupSpelling(normalizeToken(inner));
+      if (direct.length === 1) fromBracket = recognized(direct[0], inner, span);
+      else if (direct.length > 1) fromBracket = ambiguous(inner, span, direct);
+      else {
+        const parsed = parseUnitExpression(inner);
+        if (parsed.kind === 'ok') fromBracket = resolveParsedExpression(parsed.expression, inner, span);
+        else if (parsed.kind === 'ambiguous') fromBracket = ambiguous(inner, span, parsed.entries);
+      }
     }
   }
 
@@ -972,7 +993,30 @@ export function resolveUnit(annotation: string): UnitResolution {
       };
       if (lastDropped) {
         const guard = guardResolution(lastDropped.run, lastDropped.span);
-        if (guard) return fromBracket ?? guard;
+        if (guard) {
+          if (!fromBracket) return guard;
+          if (fromBracket.state !== 'recognized') return fromBracket;
+          // The bracket names one of the guarded readings → it confirms that reading.
+          if (guard.candidates.some((candidate) => candidate.unit === fromBracket.unit)) {
+            return fromBracket;
+          }
+          // The bracket names a unit none of the guarded readings equals. That is two
+          // disagreeing statements (decision §4), not permission to prefer the bracket
+          // silently: offer the guarded readings and the bracket reading together.
+          const reads: UnitCandidate[] = [...guard.candidates];
+          reads.push({
+            unit: fromBracket.unit,
+            dimension: fromBracket.dimension,
+            factor: fromBracket.factor,
+            scalar: fromBracket.scalar,
+          });
+          return ambiguousCandidates(
+            text,
+            { token: text, start: lead, end: lead + text.length },
+            reads,
+            'conflict',
+          );
+        }
       }
       const outcome = resolveTailToken(tailField.text, span);
       if (outcome) fromSlot = outcome;
