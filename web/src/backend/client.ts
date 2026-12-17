@@ -745,10 +745,20 @@ export function decodeMatrixFrame(buffer: ArrayBuffer): MatrixWindow {
   }
   const namesJson = new TextDecoder('utf-8').decode(new Uint8Array(buffer, offset, namesLen));
   let names: string[] = [];
-  try {
-    names = JSON.parse(namesJson) as string[];
-  } catch {
-    /* keep names empty rather than failing the whole frame */
+  if (namesLen > 0) {
+    // A non-empty names block that is not a JSON array of strings is a corrupt frame, not
+    // "this matrix has no names": silently dropping the labels would detach annotations and
+    // units from the numbers. `namesLen === 0` stays valid for legacy/headerless frames.
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(namesJson);
+    } catch {
+      return { ok: false, code: 'badFrame' };
+    }
+    if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== 'string')) {
+      return { ok: false, code: 'badFrame' };
+    }
+    names = parsed;
   }
   return { ok: true, rows, columns: cols, totalRows, totalCols, names, data, buffer };
 }

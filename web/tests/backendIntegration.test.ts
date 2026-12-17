@@ -605,6 +605,35 @@ describe('decodeMatrixFrame — short DCM2 header (bug #13)', () => {
     expect(frame.totalCols).toBe(1);
     expect(Array.from(frame.data![0])).toEqual([7]);
   });
+
+  it('rejects a DCM2 frame whose non-empty names block is malformed', () => {
+    const names = new TextEncoder().encode('{bad');
+    const buffer = new ArrayBuffer(24 + 8 + names.length);
+    const view = new DataView(buffer);
+    view.setUint32(0, 0x44434d32, true);
+    view.setUint32(4, 1, true);
+    view.setUint32(8, 1, true);
+    view.setUint32(12, names.length, true);
+    view.setUint32(16, 1, true);
+    view.setUint32(20, 1, true);
+    view.setFloat64(24, 7, true);
+    new Uint8Array(buffer, 32, names.length).set(names);
+    expect(decodeMatrixFrame(buffer)).toEqual({ ok: false, code: 'badFrame' });
+
+    // Valid JSON but not an array of strings is equally unusable as column labels.
+    const nonStrings = new TextEncoder().encode('[1,"A"]');
+    const other = new ArrayBuffer(24 + 8 + nonStrings.length);
+    const otherView = new DataView(other);
+    otherView.setUint32(0, 0x44434d32, true);
+    otherView.setUint32(4, 1, true);
+    otherView.setUint32(8, 1, true);
+    otherView.setUint32(12, nonStrings.length, true);
+    otherView.setUint32(16, 1, true);
+    otherView.setUint32(20, 1, true);
+    otherView.setFloat64(24, 7, true);
+    new Uint8Array(other, 32, nonStrings.length).set(nonStrings);
+    expect(decodeMatrixFrame(other)).toEqual({ ok: false, code: 'badFrame' });
+  });
 });
 
 describe('parseWorker — pending cleanup when postMessage throws (bug #17)', () => {
