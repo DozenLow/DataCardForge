@@ -17,7 +17,7 @@ import {
   readWorkspace,
   serializeWorkspace,
 } from './fileActions.ts';
-import { exportChart } from '../charts/export.ts';
+import { exportLiveChart } from '../charts/export.ts';
 import { isChartCard, isMatrixCard, isScriptCard, type MatrixSource } from './types.ts';
 import { hashWorkspaceBytes } from './workspaceTrust.ts';
 import { armAlertAudio } from './alerts.ts';
@@ -281,7 +281,7 @@ export default function App() {
         const safeName = `datacardforge-${card.config.type}-${label}`.replace(
           /[^\w.-]+/g, '_',
         );
-        await exportChart(container, 'svg', {
+        await exportLiveChart(container, 'svg', {
           name: safeName,
           pixelRatio: 2,
           background: '#ffffff',

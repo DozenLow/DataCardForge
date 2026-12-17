@@ -2300,6 +2300,36 @@ export function withExportLegend(
   };
 }
 
+/**
+ * Adapt a live ECharts `getOption()` snapshot to an export render.
+ *
+ * `getOption()` returns one-element arrays for legend/grid; feeding those straight into
+ * `withExportLegend` would look like a composed chart (grid array) and skip the single-grid
+ * margin adjustment. Unwrap the single grid and the first legend, carry the live legend
+ * selection, and then apply the normal export legend rule. Used by the batch "export all
+ * charts" path, which has no BuildContext to rebuild the option from.
+ */
+export function withLiveExportLegend(
+  rawOption: Record<string, unknown>,
+  chartWidth: number,
+  chartHeight = 0,
+): ExportLegendLayout {
+  const legends = rawOption.legend;
+  const legend = Array.isArray(legends) ? legends[0] : legends;
+  const grids = rawOption.grid;
+  const grid = Array.isArray(grids) && grids.length === 1 ? grids[0] : grids;
+  const selected =
+    legend && typeof legend === 'object'
+      ? (legend as { selected?: Record<string, boolean> }).selected
+      : undefined;
+  return withExportLegend(
+    { ...rawOption, legend, grid } as EChartsOption,
+    chartWidth,
+    chartHeight,
+    selected,
+  );
+}
+
 function displayedPointCounts(
   context: BuildContext,
   series: SeriesOption[],

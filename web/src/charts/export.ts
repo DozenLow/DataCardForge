@@ -15,6 +15,7 @@
  */
 import { pngToPdf } from './pdf.ts';
 import { downloadBlob } from '../core/download.ts';
+import { withLiveExportLegend } from './chartOptions.ts';
 
 export type ExportType = 'svg' | 'png' | 'pdf';
 
@@ -205,4 +206,55 @@ export async function exportChart(
   const fileName = `${options.name}.pdf`;
   downloadBlob(fileName, pdfBlob);
   return { type, fileName, bytes: pdfBlob.size, vector: false };
+}
+
+
+interface LiveEchartsModule {
+  init(
+    dom: HTMLElement,
+    theme?: string,
+    opts?: { renderer?: 'svg' },
+  ): {
+    setOption(option: unknown, opts?: { notMerge?: boolean }): void;
+    dispose(): void;
+  };
+  getInstanceByDom(dom: HTMLElement): { getOption(): Record<string, unknown> } | undefined;
+}
+
+/**
+ * Export a chart that is currently live on screen, using its own instance option.
+ *
+ * The batch "export all charts" path has no BuildContext; it only has the DOM container.
+ * Reading the live option and rendering it in an offscreen plain-legend instance gives the
+ * same export contract as the per-card path (no pager, all legend entries, live zoom, hidden
+ * series still hidden). Falls back to cloning the live SVG when the ECharts module or the
+ * instance cannot be found, e.g. for a chart that never rendered.
+ */
+export async function exportLiveChart(
+  container: HTMLElement,
+  type: ExportType,
+  options: ExportOptions,
+): Promise<ExportResult> {
+  const echarts = (window as unknown as { echarts?: LiveEchartsModule }).echarts;
+  const instance = echarts?.getInstanceByDom(container);
+  if (!echarts || !instance) return exportChart(container, type, options);
+
+  const width = Math.ceil(container.clientWidth || 800);
+  const height = Math.ceil(container.clientHeight || 600);
+  const layout = withLiveExportLegend(instance.getOption(), width, height);
+  const holder = document.createElement('div');
+  holder.style.position = 'absolute';
+  holder.style.left = '-10000px';
+  holder.style.top = '0';
+  holder.style.width = `${width}px`;
+  holder.style.height = `${layout.height}px`;
+  document.body.appendChild(holder);
+  const temp = echarts.init(holder, undefined, { renderer: 'svg' });
+  try {
+    temp.setOption({ ...layout.option, animation: false } as never, { notMerge: true });
+    return await exportChart(holder, type, options);
+  } finally {
+    temp.dispose();
+    holder.remove();
+  }
 }

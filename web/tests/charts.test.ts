@@ -15,6 +15,7 @@ import {
   CHART_DISPLAY_POINT_LIMIT,
   computeBounds,
   withExportLegend,
+  withLiveExportLegend,
   type BuildContext,
 } from '../src/charts/chartOptions.ts';
 import {
@@ -1426,6 +1427,50 @@ describe('regression fit annotation is visible on the chart (B5)', () => {
     expect(note).toMatch(/R²=\d\.\d{6}/);
     // Missing values are skipped, so the range is "valid points", never "all rows".
     expect(note).toContain('(all valid points)');
+  });
+
+  it('uses the localized fit range string passed by the card', () => {
+    const localised: BuildContext = {
+      ...context('regression', [source('X', [1, 2, 3, 4]), source('Y', [2, 4, 6, 9], 1)]),
+      strings: { ...strings, fitRange: '全部有效点' },
+    };
+    const option = buildOption(localised);
+    const graphic = (option.graphic ?? []) as Array<{
+      elements?: Array<{ style?: { text?: string } }>;
+    }>;
+    const note = graphic
+      .flatMap((entry) => (entry.elements ?? []).map((element) => element.style?.text ?? ''))
+      .find((text) => text.includes('fit y='));
+    expect(note).toContain('(全部有效点)');
+  });
+});
+
+describe('chart export legend (E1) — live snapshot', () => {
+  it('unwraps getOption arrays, carries the selection and keeps a single-grid margin', () => {
+    const ramp = Array.from({ length: 10 }, (_, i) => i + 1);
+    const sources = Array.from({ length: 12 }, (_, i) => source(`series ${i + 1}`, ramp));
+    const base = buildOption(context('line', sources));
+    const legacy = base.legend as Record<string, unknown>;
+    const raw: Record<string, unknown> = {
+      ...base,
+      legend: [{ ...legacy, selected: { 'series 2': false } }],
+      grid: [base.grid],
+    };
+    const { option, height } = withLiveExportLegend(raw, 360, 200);
+    const legend = option.legend as {
+      type?: string;
+      data?: string[];
+      selected?: Record<string, boolean>;
+    };
+    expect(legend.type).toBe('plain');
+    expect(legend.data).toHaveLength(12);
+    expect(legend.selected).toEqual({ 'series 2': false });
+    // A one-element grid array is not a composed chart: unwrap it and grow the bottom margin.
+    expect(Array.isArray(option.grid)).toBe(false);
+    expect((option.grid as { bottom?: number }).bottom).toBeGreaterThan(
+      (base.grid as { bottom?: number }).bottom ?? 0,
+    );
+    expect(height).toBeGreaterThan(200);
   });
 });
 
