@@ -21,6 +21,7 @@ import { MatrixData } from '../src/core/MatrixData.ts';
 import { useWorkspace } from '../src/ui/workspaceStore.ts';
 import type { ChartCardModel } from '../src/ui/types.ts';
 import { ChartCard } from '../src/ui/components/ChartCard.tsx';
+import type { ChartTypeId } from '../src/charts/chartTypes.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -142,6 +143,7 @@ async function settle(): Promise<void> {
 async function mountChart(
   annotations: string[],
   columnIndexes: number[],
+  chartType: ChartTypeId = 'line',
 ): Promise<{ yAxisName: () => string | undefined; card: ChartCardModel }> {
   let matrixCardId = -1;
   await act(async () => {
@@ -153,12 +155,18 @@ async function mountChart(
 
   let chartId: number | null = null;
   await act(async () => {
-    chartId = store().addChartCard(matrixCardId, columnIndexes[0], 'line');
+    chartId = store().addChartCard(matrixCardId, columnIndexes[0], chartType);
   });
   const chartCardId = chartId as unknown as number;
   await act(async () => {
+    // Paired charts seed their X and Y columns at creation; append only what is still missing.
+    const seeded = new Set(
+      (store().cards.find((entry) => entry.id === chartCardId) as ChartCardModel).config.sources.map(
+        (source) => source.columnIndex,
+      ),
+    );
     for (const index of columnIndexes.slice(1)) {
-      store().addChartSource(chartCardId, matrixId, index);
+      if (!seeded.has(index)) store().addChartSource(chartCardId, matrixId, index);
     }
   });
 
@@ -214,6 +222,27 @@ describe('chart y-axis unit', () => {
   it('leaves the axis plain when a plotted column is ambiguous', async () => {
     // `current_a` is a single letter: still waiting for the user (decision §二).
     const { yAxisName } = await mountChart(['current_a'], [0]);
+    expect(yAxisName()).toBe('Value');
+  });
+
+  it('uses only the Y columns for a paired chart\'s y-axis unit', async () => {
+    // X and Y measure different things (here even different pressure units); the Y axis is
+    // fed by the second column of each pair, so the old "all sources share a unit" rule
+    // removed the unit from every scatter/regression with a real X column.
+    const { yAxisName } = await mountChart(
+      ['pressure_kpa', 'pressure_bar'],
+      [0, 1],
+      'regression',
+    );
+    expect(yAxisName()).toBe('Value (bar)');
+  });
+
+  it('keeps a paired y-axis plain when the Y columns disagree with each other', async () => {
+    const { yAxisName } = await mountChart(
+      ['pressure_kpa', 'pressure_bar', 'pressure_kpa', 'pressure_kpa'],
+      [0, 1, 2, 3],
+      'regression',
+    );
     expect(yAxisName()).toBe('Value');
   });
 

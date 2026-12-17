@@ -290,8 +290,21 @@ export function ChartCard({
     // A histogram plots counts and a heatmap plots correlation coefficients; neither y axis
     // measures the column's unit.
     if (card.config.type === 'histogram' || card.config.type === 'heatmap') return undefined;
+    // A paired chart's Y axis is fed by the SECOND column of every pair (and by a trailing
+    // odd column, which the pair resolver plots against the row index). Requiring the X
+    // columns to share the Y unit made the unit disappear whenever X and Y measured
+    // different things — e.g. a concentration against a velocity.
+    const pairSources =
+      typeDef.columnArity === 'pairs'
+        ? card.config.sources.filter((_, index) => {
+            const count = card.config.sources.length;
+            return (
+              index % 2 === 1 || (count > 1 && count % 2 === 1 && index === count - 1)
+            );
+          })
+        : card.config.sources;
     const sources =
-      typeDef.columnArity === 'single' ? card.config.sources.slice(0, 1) : card.config.sources;
+      typeDef.columnArity === 'single' ? pairSources.slice(0, 1) : pairSources;
     if (sources.length === 0) return undefined;
     let shared: string | null = null;
     for (const source of sources) {
