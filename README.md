@@ -153,7 +153,7 @@ stream pushes node state changes (dirty → computing → done | error) to drive
   data-source switches
 - **Export**: SVG (live-DOM serialization, no embedded raster) / PNG (1×/2×/4×) / PDF (raster wrapper,
   labelled as non-vector in the UI)
-- Zoom and pan on both axes (wheel or drag); dependent charts follow file switches, keeping old data
+- Zoom both axes with the wheel and pan them by left-dragging once zoomed in (at full range a drag has nothing to pan); dependent charts follow file switches, keeping old data
   when a column disappears
 
 > New numeric chart analysis and filtering run in the C++ backend through hidden, explicit

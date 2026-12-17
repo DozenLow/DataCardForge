@@ -1890,15 +1890,19 @@ export function ChartCard({
                     {t('chart.secondAxisOn', { names: secondAxisLabels.join(', ') })}
                   </p>
                 ) : null}
-                {/* A wheel over the plot zooms both axes; this is the way back. */}
+                {/* A wheel over the plot zooms both axes; drag pans once zoomed in;
+                    this is the way back. */}
                 {typeDef.id !== 'heatmap' ? (
-                  <button
-                    type="button"
-                    className="chart-card__popup-item"
-                    onClick={resetZoom}
-                  >
-                    {t('chart.resetZoom')}
-                  </button>
+                  <>
+                    <p className="chart-card__note">{t('chart.zoomHint')}</p>
+                    <button
+                      type="button"
+                      className="chart-card__popup-item"
+                      onClick={resetZoom}
+                    >
+                      {t('chart.resetZoom')}
+                    </button>
+                  </>
                 ) : null}
               </Popup>
             ) : null}

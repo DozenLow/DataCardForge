@@ -1802,11 +1802,31 @@ function buildSingleOption(context: BuildContext): EChartsOption {
     dataZoom: isCorrelationHeatmap
       ? []
       : [
-          // Both axes are zoomable by wheel/drag. `filterMode: 'none'` keeps the data
-          // extent intact so a zoom is purely a view change and is fully reversible —
+          // Both axes zoom on the wheel and pan on left-drag. At the full-range view
+          // (start 0 / end 100) a pan has no room to move, so a drag only shows the
+          // crosshair readout; panning becomes visible once the view is zoomed. The
+          // flags are explicit because the defaults are what make this behavior: no
+          // moveOnMouseWheel (wheel is zoom-only), drag pans, and `filterMode: 'none'`
+          // keeps the data extent intact so a zoom is purely a reversible view change —
           // see the "reset zoom" control in the axes panel.
-          { id: 'zoom-x', type: 'inside', xAxisIndex: 0, filterMode: 'none' },
-          { id: 'zoom-y', type: 'inside', yAxisIndex: 0, filterMode: 'none' },
+          {
+            id: 'zoom-x',
+            type: 'inside',
+            xAxisIndex: 0,
+            filterMode: 'none',
+            zoomOnMouseWheel: true,
+            moveOnMouseMove: true,
+            moveOnMouseWheel: false,
+          },
+          {
+            id: 'zoom-y',
+            type: 'inside',
+            yAxisIndex: 0,
+            filterMode: 'none',
+            zoomOnMouseWheel: true,
+            moveOnMouseMove: true,
+            moveOnMouseWheel: false,
+          },
         ],
     xAxis,
     yAxis: isCorrelationHeatmap ? heatmapYAxis : primaryYAxis,

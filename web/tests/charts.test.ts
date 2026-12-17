@@ -1406,3 +1406,19 @@ describe('regression fit annotation is visible on the chart (B5)', () => {
     expect(notes[0]).toMatch(/fit y=.*R²=.*n=\d+/);
   });
 });
+
+describe('chart zoom/pan affordances (B4)', () => {
+  it('keeps inside dataZoom drag-pan enabled and wheel zoom-only', () => {
+    const option = buildOption(
+      context('regression', [source('X', ramp), source('Y', wave)]),
+    );
+    const zooms = (option.dataZoom ?? []) as Array<Record<string, unknown>>;
+    expect(zooms.length).toBe(2);
+    for (const zoom of zooms) {
+      expect(zoom.type).toBe('inside');
+      expect(zoom.moveOnMouseMove).toBe(true);
+      expect(zoom.zoomOnMouseWheel).toBe(true);
+      expect(zoom.moveOnMouseWheel).toBe(false);
+    }
+  });
+});
