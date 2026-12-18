@@ -32,6 +32,10 @@ export function BlockingGate() {
   /** Blocker identities already alerted for this latch; cleared when the gate releases. */
   const seen = useRef(new Set<string>());
 
+  // A blocker can still be active when the app tears down the gate; stop the title timer
+  // with it rather than leaving a flashing title behind the unmounted component.
+  useEffect(() => () => stopTitleFlash(), []);
+
   useEffect(() => {
     if (blockers.length === 0) {
       seen.current.clear();

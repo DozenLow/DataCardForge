@@ -130,4 +130,15 @@ describe('blocking gate', () => {
     expect(host.querySelector('.blocking-gate')).toBeNull();
     expect(store().blockers).toHaveLength(0);
   });
+
+  it('stops the title flash when it unmounts', async () => {
+    useWorkspace.setState({ backend: { state: 'offline', error: 'gone' } });
+    await mount();
+    const root = roots.pop()!;
+    await act(async () => {
+      root.unmount();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(document.title).not.toContain('⚠');
+  });
 });
