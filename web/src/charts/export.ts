@@ -65,6 +65,10 @@ export function chartToSvgString(container: HTMLElement, background?: string | n
   }
 
   const clone = source.cloneNode(true) as SVGSVGElement;
+  // The root's original style may carry UI-only declarations. Drop those before folding in
+  // the computed presentation properties, so the export keeps the inherited look without
+  // the screen layout rules.
+  clone.removeAttribute('style');
   inlinePresentationStyles(source, clone);
 
   const width = Math.ceil(source.clientWidth || source.getBoundingClientRect().width || 800);
@@ -76,7 +80,6 @@ export function chartToSvgString(container: HTMLElement, background?: string | n
   clone.setAttribute('width', String(width));
   clone.setAttribute('height', String(height));
   clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  clone.removeAttribute('style');
 
   // A background rect keeps the exported figure readable in dark-themed viewers.
   if (background) {

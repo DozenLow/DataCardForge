@@ -367,4 +367,16 @@ describe('chart annotation SVG export', () => {
     expect(svg).toContain('D · QQ');
     expect(svg.match(/<svg\b/g)).toHaveLength(1);
   });
+
+  it('keeps inherited presentation styles on the exported svg root', () => {
+    const container = document.createElement('div');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.style.fontFamily = 'Comic Sans MS';
+    container.appendChild(svg);
+    document.body.appendChild(container);
+
+    const exported = chartToSvgString(container);
+    const rootTag = exported.match(/<svg\b[^>]*>/)?.[0] ?? '';
+    expect(rootTag).toMatch(/font-family: (?:&quot;|")?Comic Sans MS/);
+  });
 });
