@@ -7,6 +7,60 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5-r3] - 2026-12-18
+
+### Upgrade notes
+
+- Restarting the backend now stops the page instead of reconnecting to the new process. Save the
+  workspace first, then reload the page and reopen the saved file; unsaved UI state is lost.
+- Column position names must be a single identifier. Workspaces with invalid names are rejected;
+  duplicate names make the whole table fall back to `Pos.1..Pos.N`. Formulas that rely on old
+  custom names may need updating.
+- Query parameters and matrix coordinates must be strict integers. Invalid or negative query values
+  return `invalidQuery`; fractional or out-of-range coordinates return `shapeMismatch`.
+- Python output accepts only float64 floating data. float32/float16 DataFrames and ndarrays are
+  rejected; convert them explicitly in the script.
+- Summary no longer counts categorical columns by default. Numerically encoded metadata columns can
+  be unchecked in the statistics-column list.
+- Interior CSV blank rows are kept as missing values and counted; trailing blank rows are still
+  dropped, so imported row counts may be higher than in older versions.
+
+### Features
+
+- The backend-restart gate stops the current page and offers **Save current workspace** and
+  **Reload page**, reporting whether the save succeeded.
+- Formula result headers show an automatic-conversion marker with each `from → to` conversion and
+  factor. These provenance records are regenerated on every computation and are not saved in the
+  workspace.
+- Render failures, uncaught asynchronous errors and result-request failures now show a save option
+  or a clear error notice instead of leaving an empty table or a silent failure.
+- Summary can select which columns participate in statistics, while keeping at least one column
+  enabled.
+
+### Bug fixes
+
+- Compound-unit parsing now recognizes bracketed units, separators and ambiguity without silently
+  choosing a wrong interpretation; spellings such as `r/min` are supported.
+- Summary handles categorical, duplicate and case-only-distinct column names correctly. Pearson
+  checks zero variance on the actual paired samples, and MOV/EMA detection no longer mistakes
+  ordinary substrings for function calls.
+- Charts with very large columns no longer blank the page. Regression plots show slope and R², use
+  the "all valid points" range and show the Y-source unit on paired-column charts.
+- Chart exports keep hidden legend selections, export every legend entry without a pager and
+  preserve display styles. Export All Charts follows the same behavior, and export controls no
+  longer get clipped on narrow cards.
+- Reselecting the same display-filter mode keeps its parameters, and zoom and pan hints now match
+  the actual chart interaction.
+- Result tables, Summary and script previews have independent scrollbars; sticky Summary headers
+  and row labels remain visible in wide tables.
+- JSON escapes, decimal numbers and DCM2 label blocks are validated more strictly. The static-file
+  size cap remains enforced throughout a read.
+- Mixed numeric/text CSV columns report the original row, column number and column label.
+- Workspace restore preserves node output IDs, and cancellation, formula-output references and
+  stale-result cleanup behave consistently.
+- Unit-setting drafts are discarded when the dialog closes; context menus are mutually exclusive;
+  blocking titles no longer flash after unmount; and the English missing-port status is translated.
+
 ## [0.1.5-r2] - 2026-12-14
 
 ### Features
