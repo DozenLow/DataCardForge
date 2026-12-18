@@ -119,6 +119,24 @@ int main() {
   CHECK(movReport.status == "unsupported");
   CHECK(movReport.reason == "orderDependent");
 
+  // 5b) A bracketed column label may contain "EMA("; that is data, not a call. The old
+  //     substring scan refused accuracy for labels such as [SOMEMA(A)].
+  {
+    Column labelled;
+    labelled.posName = "Pos.1";
+    labelled.annotation = "SOMEMA(A)";
+    labelled.data = {1, 2, 3, 4, 5};
+    const int64_t labelledMatrix = store.insert(Matrix({labelled}));
+    PortBinding labelBinding = binding;
+    labelBinding.sourceMatrixId = labelledMatrix;
+    const auto labelledNode = nodes.createV2(
+        kSigExpressionColumns, {labelBinding}, expressionParams("v", "[SOMEMA(A)]"));
+    CHECK(labelledNode.nodeId > 0);
+    nodes.recomputeSubtree(labelledNode.nodeId);
+    const AccuracyReport labelReport = checkAccuracy(&nodes, &store, labelledNode.nodeId);
+    CHECK(labelReport.reason != "orderDependent");
+  }
+
   // 6) A COMPUTED summary node: each output column holds one row per statistic (the 12-row
   //    catalog), NOT one per input row (5000). The row-order scan must stride by the output
   //    column's actual length — the input row count indexes past the flat buffer (heap OOB)

@@ -43,6 +43,15 @@ bool usesOrderDependentFunction(const std::string& expression) {
     size_t pos = 0;
     while ((pos = upper.find(name, pos)) != std::string::npos) {
       size_t next = pos + len;
+      // A function name is a token, not a substring: "SCHEMA(x)" or "MYMOV(x)" are
+      // identifiers (or bracket labels), not calls to EMA/MOV.
+      if (pos > 0) {
+        const unsigned char before = static_cast<unsigned char>(upper[pos - 1]);
+        if (std::isalnum(before) || before == '_') {
+          pos = next;
+          continue;
+        }
+      }
       while (next < upper.size() && (upper[next] == ' ' || upper[next] == '\t')) ++next;
       if (next < upper.size() && upper[next] == '(') return true;
       pos = next;
