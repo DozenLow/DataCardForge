@@ -739,9 +739,11 @@ export function CardCanvas({
     dragDepth.current = 0;
     setDragActive(false);
     setDropTargetId(null);
+    // A drop of an empty file list still must not fall through to the browser's default
+    // navigation; cancel first, then decide whether there is anything to import.
+    event.preventDefault();
     const files = event.dataTransfer?.files;
     if (!files || files.length === 0) return;
-    event.preventDefault();
     const targetId = matrixCardDropTargetId(event.target);
     if (targetId !== null) onFilesDroppedOnCard(targetId, Array.from(files));
     else onFilesDropped(Array.from(files));
