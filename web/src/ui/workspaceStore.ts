@@ -6975,6 +6975,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         // The slot dies with the declaration. The server-side matrix is the node's business:
         // the next successful run re-syncs the declared count and releases the surplus.
         matrices.delete(localMatrixId);
+        // The cache/pull bookkeeping is keyed by the same local id; leaving it behind would
+        // record completeness for a matrix no card owns. (The id is not reused today, so this
+        // is hygiene rather than a visible collision, but a reset is not the right time to
+        // discover that.)
+        outputSlotCache.delete(localMatrixId);
+        outputSlotPulls.delete(localMatrixId);
       }
       set({
         cards: state.cards.map((entry) =>
