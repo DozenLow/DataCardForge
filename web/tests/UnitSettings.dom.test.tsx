@@ -189,6 +189,24 @@ describe('opening the dialog', () => {
     });
     expect(document.querySelector('[aria-labelledby="unit-settings-title"]')).toBeNull();
   });
+
+  it('discards add-form drafts when the dialog is closed and reopened', async () => {
+    await mountMenuBar();
+    await openUnitsDialog();
+    const token = document.querySelector<HTMLInputElement>('input[aria-label="token"]')!;
+    await act(async () => {
+      type(token, 'STALE-TOKEN');
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(document.querySelector('[aria-labelledby="unit-settings-title"]')).toBeNull();
+
+    await openUnitsDialog();
+    expect(
+      document.querySelector<HTMLInputElement>('input[aria-label="token"]')!.value,
+    ).toBe('');
+  });
 });
 
 describe('the global default tier', () => {

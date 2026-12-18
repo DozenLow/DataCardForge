@@ -177,7 +177,7 @@ export function MenuBar({
           {item(t('menu.helpErrors'), () => openHelp('errors'))}
         </>,
       )}
-      <UnitSettingsDialog open={unitsOpen} onClose={() => setUnitsOpen(false)} />
+      {unitsOpen ? <UnitSettingsDialog open onClose={() => setUnitsOpen(false)} /> : null}
     </div>
   );
 }
