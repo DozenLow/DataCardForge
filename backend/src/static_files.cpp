@@ -120,8 +120,19 @@ bool readFileBinary(const std::string& path, std::string* out) {
   if (ec || size > kMaxStaticFileBytes) return false;
   std::ifstream in(path, std::ios::binary);
   if (!in) return false;
-  out->assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-  return in.good() || in.eof();
+  out->clear();
+  out->reserve(static_cast<size_t>(size));
+  char chunk[64 * 1024];
+  while (in) {
+    in.read(chunk, sizeof chunk);
+    const std::streamsize got = in.gcount();
+    if (got <= 0) break;
+    // The file may grow after the size check. Enforce the cap while reading rather than
+    // trusting the stat snapshot, so an appended file can never exceed the budget.
+    if (out->size() + static_cast<size_t>(got) > kMaxStaticFileBytes) return false;
+    out->append(chunk, static_cast<size_t>(got));
+  }
+  return in.eof() && !in.bad();
 }
 
 bool hasIndex(const std::string& root) {
