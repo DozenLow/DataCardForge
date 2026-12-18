@@ -182,6 +182,12 @@ describe('expression engine', () => {
       expect(() => compile('A @ B', ['A', 'B'])).toThrow(ExpressionError);
     });
 
+    it('rejects numbers with more than one decimal point', () => {
+      for (const expression of ['1.2.3', 'A * 1.2.3', '1..2']) {
+        expect(() => compile(expression, ['A']), expression).toThrow(ExpressionError);
+      }
+    });
+
     it('reports position in error message', () => {
       try {
         compile('A + @', ['A']);

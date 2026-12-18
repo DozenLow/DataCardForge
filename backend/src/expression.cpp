@@ -268,7 +268,11 @@ std::vector<Token> tokenize(const std::string& input) {
     }
     if (isDigit(ch) || (ch == '.' && i + 1 < input.size() && isDigit(input[i + 1]))) {
       size_t start = i;
-      while (i < input.size() && (isDigit(input[i]) || input[i] == '.')) ++i;
+      while (i < input.size() && isDigit(input[i])) ++i;
+      if (i < input.size() && input[i] == '.') {
+        ++i;
+        while (i < input.size() && isDigit(input[i])) ++i;
+      }
       if (i < input.size() && (input[i] == 'e' || input[i] == 'E')) {
         ++i;
         if (i < input.size() && (input[i] == '+' || input[i] == '-')) ++i;

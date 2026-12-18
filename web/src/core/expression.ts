@@ -127,7 +127,11 @@ function tokenize(input: string): Token[] {
     // Number literal: digits, optional dot, optional exponent.
     if (/\d/.test(ch) || (ch === '.' && i + 1 < input.length && /\d/.test(input[i + 1]))) {
       const start = i;
-      while (i < input.length && /[\d.]/.test(input[i])) i++;
+      while (i < input.length && /\d/.test(input[i])) i++;
+      if (i < input.length && input[i] === '.') {
+        i++;
+        while (i < input.length && /\d/.test(input[i])) i++;
+      }
       if (i < input.length && /[eE]/.test(input[i])) {
         i++;
         if (i < input.length && /[+-]/.test(input[i])) i++;
