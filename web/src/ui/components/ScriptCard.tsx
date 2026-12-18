@@ -312,7 +312,7 @@ const LABELS: Record<Locale, ScriptLabels> = {
       duplicate: 'Already the name of {panel} "{name}"',
       caseTwin: '',
       keyword: '',
-      notFound: '这个端口或输出已经不存在了',
+      notFound: 'This port or output no longer exists',
     },
     failure: {
       portNames: 'Port names must cover every bound port, be unique, and be ASCII identifiers',
