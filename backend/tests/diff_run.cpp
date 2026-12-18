@@ -127,8 +127,9 @@ int main(int argc, char** argv) {
       code = "cppStdException";
       pos = -999;
     }
-    out += "{\"name\":\"" + c["name"].asString() + "\",\"ok\":" + (ok ? "true" : "false") +
-           ",\"values\":[" + vals + "],\"code\":\"" + code + "\",\"position\":" +
+    out += "{\"name\":" + Json(c["name"].asString()).dump() +
+           ",\"ok\":" + (ok ? "true" : "false") +
+           ",\"values\":[" + vals + "],\"code\":" + Json(code).dump() + ",\"position\":" +
            std::to_string(pos) + ",\"params\":" + params.dump() + "}";
   }
   out += "]";
