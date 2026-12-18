@@ -1245,6 +1245,13 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
       Json out = Json::object({{"nodeId", Json(existing->id)},
                                {"state", Json(std::string(nodeName(existing->state)))},
                                {"resultMatrixId", Json(existing->resultMatrixId())}});
+      if (!existing->signatureId.empty())
+        out.set("signatureId", Json(existing->signatureId));
+      {
+        Json ids = Json::array();
+        for (int64_t id : existing->resultMatrixIds) ids.push(Json(id));
+        out.set("resultMatrixIds", std::move(ids));
+      }
       // Declared outputs beyond output 0 (builtin:python): their stored matrices, so a
       // client can read them without a second kind of node. Empty for every other
       // signature, which is why nothing outside the script card sees a new field.

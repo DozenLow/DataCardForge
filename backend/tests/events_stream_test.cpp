@@ -239,6 +239,36 @@ int main() {
     CHECK(empty.isArray() && empty.items().empty());
   }
 
+  // The reconnect snapshot carries the same resultMatrixIds as POST, plus the signature id
+  // for v2 nodes. A client that must re-read state after a dropped stream uses these fields.
+  {
+    dctest::Response snapshot;
+    const std::string path = "/api/nodes/" + std::to_string(created.nodeId);
+    CHECK(dctest::sendRequest(port, dctest::buildRequest("GET", path, ""), &snapshot));
+    CHECK(snapshot.status == 200);
+    dc::Json body;
+    CHECK(dc::Json::parse(snapshot.body, &body, &parseError));
+    const dc::Json* ids = body.find("resultMatrixIds");
+    const dc::Json* single = body.find("resultMatrixId");
+    CHECK(ids != nullptr && ids->isArray() && ids->items().size() == 1);
+    CHECK(single != nullptr && single->isNumber());
+    if (ids != nullptr && ids->isArray() && !ids->items().empty() && single != nullptr &&
+        single->isNumber()) {
+      CHECK(ids->items()[0].asNumber() == single->asNumber());
+    }
+  }
+  {
+    dctest::Response snapshot;
+    const std::string path = "/api/nodes/" + std::to_string(summary.nodeId);
+    CHECK(dctest::sendRequest(port, dctest::buildRequest("GET", path, ""), &snapshot));
+    CHECK(snapshot.status == 200);
+    dc::Json body;
+    CHECK(dc::Json::parse(snapshot.body, &body, &parseError));
+    const dc::Json* signature = body.find("signatureId");
+    CHECK(signature != nullptr && signature->isString() &&
+          signature->asString() == "builtin:summary");
+  }
+
   std::printf("%s: events_stream (%d failures)\n", failures == 0 ? "PASS" : "FAILED", failures);
   return failures == 0 ? 0 : 1;
 }
