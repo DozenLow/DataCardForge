@@ -251,6 +251,7 @@ else()
     COMMAND ${CMAKE_COMMAND} -E echo
             "SKIP: zero_special_case (POSIX-shell gate; run scripts/check-zero-special-case.sh on Linux/macOS)")
 endif()
+set_tests_properties(zero_special_case PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 
 # Path rules for the packaged UI: traversal, allow-listed extensions, SPA fallback.
 add_executable(dc_trust_store_test tests/trust_store_test.cpp src/trust_store.cpp)
