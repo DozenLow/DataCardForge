@@ -147,4 +147,36 @@ describe('virtual table horizontal scroll', () => {
     // The neighbours are untouched: a drag resizes one column, not the grid.
     expect(after[2]).toBe(before[2]);
   });
+
+  it('removes the active window resize listeners when the table unmounts', async () => {
+    const host = await mount(table(2));
+    const handles = host.querySelectorAll<HTMLElement>('.vtable__colresize');
+    const root = roots.pop()!;
+    const added: EventListener[] = [];
+    const removed: EventListener[] = [];
+    const originalAdd = window.addEventListener;
+    const originalRemove = window.removeEventListener;
+    window.addEventListener = function (type, listener, options) {
+      if (type === 'mousemove') added.push(listener as EventListener);
+      return originalAdd.call(this, type, listener, options);
+    } as typeof window.addEventListener;
+    window.removeEventListener = function (type, listener, options) {
+      if (type === 'mousemove') removed.push(listener as EventListener);
+      return originalRemove.call(this, type, listener, options);
+    } as typeof window.removeEventListener;
+
+    try {
+      await act(async () => {
+        handles[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 100 }));
+      });
+      expect(added).toHaveLength(1);
+      await act(async () => {
+        root.unmount();
+      });
+      expect(removed).toContain(added[0]);
+    } finally {
+      window.addEventListener = originalAdd;
+      window.removeEventListener = originalRemove;
+    }
+  });
 });

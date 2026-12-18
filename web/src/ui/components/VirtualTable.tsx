@@ -117,6 +117,9 @@ export function VirtualTable({
   const [editing, setEditing] = useState<{ row: number; col: number } | null>(null);
   /** Set by Escape so the unmounting input's `blur` does not commit the abandoned text. */
   const abandonedRef = useRef(false);
+  /** Resize drag state and the matching window-listener teardown. */
+  const dragRef = useRef<{ column: number; startX: number; startWidth: number } | null>(null);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
 
   const rowCount = matrix.rowCount();
   const columnCount = matrix.columnCount();
@@ -172,6 +175,10 @@ export function VirtualTable({
     setViewportHeight(el.clientHeight);
     return () => observer.disconnect();
   }, []);
+
+  // A drag can end without a mouseup (the card is closed or the view unmounts). Remove the
+  // window listeners with the component so it cannot keep calling setUserWidths afterwards.
+  useEffect(() => () => resizeCleanupRef.current?.(), []);
 
   const handleScroll = useCallback(() => {
     const el = viewportRef.current;
@@ -231,10 +238,10 @@ export function VirtualTable({
    * does not touch the matrix or the store. Listeners are attached to the window so a fast
    * drag that leaves the 6 px handle still tracks the pointer.
    */
-  const dragRef = useRef<{ column: number; startX: number; startWidth: number } | null>(null);
   const beginResize = (event: React.MouseEvent, column: number) => {
     event.preventDefault();
     event.stopPropagation();
+    resizeCleanupRef.current?.();
     dragRef.current = { column, startX: event.clientX, startWidth: effectiveWidths[column] };
     const onMove = (move: MouseEvent) => {
       const drag = dragRef.current;
@@ -245,11 +252,14 @@ export function VirtualTable({
       );
       setUserWidths((previous) => ({ ...previous, [drag.column]: next }));
     };
-    const onUp = () => {
+    const cleanup = () => {
       dragRef.current = null;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      if (resizeCleanupRef.current === cleanup) resizeCleanupRef.current = null;
     };
+    const onUp = () => cleanup();
+    resizeCleanupRef.current = cleanup;
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
   };
