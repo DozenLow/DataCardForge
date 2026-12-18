@@ -381,6 +381,7 @@
   let svgStyleWithoutMedia = '';
   let darkVars = {};
   let selected = null;
+  let loadSequence = 0;
 
   const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -498,6 +499,7 @@
   }
 
   async function load() {
+    const sequence = ++loadSequence;
     selected = null;
     const name = `${state.diagram}.${LETTERS[state.lang]}.svg`;
     const alt = state.lang === 'zh' ? '设计记录图（中文）' : 'Design record diagram (English)';
@@ -508,6 +510,9 @@
       const res = await fetch(name, { cache: 'no-cache' });
       if (!res.ok) throw new Error(String(res.status));
       const text = await res.text();
+      // A quick language/diagram switch can resolve an earlier fetch after this one; never
+      // let the stale response replace the current figure.
+      if (sequence !== loadSequence) return;
       figure.innerHTML = text;
       const svg = figure.querySelector('svg');
       if (!svg) throw new Error('no <svg>');
@@ -523,6 +528,7 @@
       applySvgTheme();
       wireDiagram(svg);
     } catch {
+      if (sequence !== loadSequence) return;
       // file:// 下 fetch 会被拦，静态 <img> 仍可用 —— 给出可读的提示即可。
       const note = document.createElement('p');
       note.className = 'note';
@@ -531,6 +537,7 @@
         : 'Static image. Serve this page over HTTP (e.g. python3 -m http.server in docs/diagrams) to enable click-to-inspect.';
       figure.appendChild(note);
     }
+    if (sequence !== loadSequence) return;
     showDetails(null);
   }
 
