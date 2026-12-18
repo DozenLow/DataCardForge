@@ -59,6 +59,7 @@ ctx.onmessage = async (event: MessageEvent<ParseRequest>) => {
       ok: true,
       columns: matrixToPayload(matrix),
       rows: matrix.rowCount(),
+      notices: [...matrix.importNotices()],
     };
     ctx.postMessage(response);
   } catch (error) {

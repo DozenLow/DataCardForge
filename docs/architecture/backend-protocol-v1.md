@@ -2,7 +2,7 @@
 
 中文 | [English](backend-protocol-v1.en.md)
 
-- **日期**：2026-10-17 · **状态**：**v1 规范（阶段 1–2 已按此实现）**；改实现先改本文，端点与帧格式以本文为准
+- **日期**：2026-10-17 · **状态**：**v1 规范（v2 增量见下文，已实施）**；改实现先改本文，端点与帧格式以本文为准
 - **出处**：[后端持有计算决策](../decisions/2026-10-17-backend-owns-compute.md)
 - **原则**：服务端只发结构化数据与错误码；文案、布局、渲染全在浏览器。
 
@@ -18,7 +18,7 @@
 
 ```
 GET /api/hello
-→ { "protocol": 1, "build": "<git-sha>",
+→ { "protocol": 1, "build": "<git-sha>", "bootId": "<后端进程启动标识>",
     "capabilities": ["expr.v1", "matrix.v1", "signature.v1", "card.v2"],
     "limits": { "maxWindowRows": 5000 } }
 ```
@@ -26,12 +26,17 @@ GET /api/hello
 前端在页面加载时调用。**protocol 不匹配 ⇒ 显式横幅"后端版本不兼容"，拒绝进入工作区**；
 连接失败 ⇒ 显式横幅"计算后端不可达 + 重试按钮"，绝不空白（契约 1 的具体化）。
 
+`bootId` 每次后端进程启动都会不同（`build` 只在构建时不同）。前端每 5 s 用 hello 比较
+`bootId`：变化说明页面里的节点和矩阵属于一个已经不存在的进程，页面进入阻塞的
+「计算后端已重启」提示，不自动重绑；用户保存工作区并重载页面后，才连接到新进程。
+短暂断网不改变 `bootId`，不会触发这条提示。
+
 ## 资源模型
 
 | 资源 | 权威 | 说明 |
 |---|---|---|
-| Matrix | 服务端 | `{id, revision, rows, cols, columns:[{name,annotation}]}`；revision 每次内容变更 +1 |
-| Node | 服务端 | 计算节点：`{id, kind:"function", inputs:[{varName, mode:"cell"\|"matrix", source:{matrixId}\|{nodeId}}], formula, resultMatrixId, state}` |
+| Matrix | 服务端 | `{id, revision, rows, cols, columns:[{posName,annotation}]}`；revision 每次内容变更 +1 |
+| Node | 服务端 | 计算节点：`{id, signatureId?, inputs:[{varName, mode:"cell"\|"matrix", source:{matrixId}\|{nodeId}}], params, resultMatrixIds, state}` |
 | Card | 浏览器 | 几何/层叠/标题，以 `nodeId` 对齐 Node |
 | Event | 服务端 | 单调递增 `seq` 的状态流 |
 
@@ -40,25 +45,46 @@ GET /api/hello
 
 ## 端点
 
+**方法匹配**：当前 `/api/hello`、`/api/events`、`/api/nodes/{id}/result` 不检查 HTTP 方法
+（POST / PUT / PATCH / DELETE 也返回同样结果）；其余端点只在下文列出的方法上匹配，其它方法
+落到 404 `notImplemented`。`OPTIONS` 例外：通过同源检查后统一返回 204 预检，不进入这些路由。
+`/api/nodes/{id}/cancel` 已实现，但当前前端没有调用方。
+
 ### 矩阵
-- `POST /api/matrices` （JSON：列名+数据，小表/上传解析结果入库）→ `{matrixId, revision}`
+- `POST /api/matrices` （JSON：`{name?, columns:[{posName, annotation?, data:[...]}]}`，小表/上传解析结果入库）→ `{matrixId, revision}`
+  - `posName` 必须是表达式语法里的一个裸标识符（"词元"）：可用的字符由现有词法器决定，
+    空格、制表符、顿号、逗号、运算符、括号都会把它拆开，因此不合法。`annotation` 是显示
+    说明，可以含空格。字段缺省时按列序生成 `Pos.N`；显式传入非法名 ⇒
+    `400 {code:"invalidColumnName", params:{column:<1 起>, name:"..."}}`。
+  - 同一张表里，位置名按 ASCII 大小写折叠后必须唯一；出现重复时**整张表**退回
+    `Pos.1..Pos.N`（annotation 保留；没有 annotation 的列把旧的自定义名保留为
+    annotation）。注释与位置名的重名不算冲突。
 - `POST /api/matrices/raw` （二进制帧，见"载荷编码"）→ 同上
 - `GET /api/matrices/{id}/window?start=&count=` → 二进制帧（可视行窗口）
+  - `start` 缺省 0、`count` 缺省 500；两者必须是十进制整数，负数或非整数 ⇒
+    `400 {code:"invalidQuery", params:{parameter:"start" | "count"}}`。`count` 上限 5000，
+    超过时按 5000 截断；`start` 超出表尾是合法请求，返回空窗口。
 - `PATCH /api/matrices/{id}` `{cells:[{row, col, value}]}` → `{matrixId, revision}`
   - 浏览器单元格编辑落盘（`value` 同样接受 `"NaN"|"Infinity"|"-Infinity"` 哨兵）。
-  - 任一坐标越界 ⇒ `400 {code:"shapeMismatch"}`，**整批不写入**（不会半更新）。
+  - `row` / `col` 必须是非负整数（`1.0` 可以，`1.5` 不行）；任一坐标越界、为负或为小数
+    ⇒ `400 {code:"shapeMismatch"}`，**整批不写入**（不会半更新）。
 - `DELETE /api/matrices/{id}` — 仍有节点读取、或本身就是某节点的结果矩阵时
   ⇒ `409 {code:"hasDependents"}`；成功 ⇒ `{deleted: id}`
 
 ### 节点
-- `POST /api/nodes` `{kind, inputs, formula}` → `{nodeId, resultMatrixId}`
+- `POST /api/nodes` `{inputs, formula?}` 或 `{inputs, signatureId, params}` → `{nodeId, resultMatrixId, resultMatrixIds, state, ...}`
+  - 请求里的 `kind` 字段当前**完全被忽略**，节点响应也没有 `kind`；老客户端多发的值不会报错，
+    只是没有语义。v2 客户端只发 `signatureId` + `params` + `inputs`。
   - 输入绑定成环 ⇒ `409 {code:"cycle", path:[...]}`，**整批原子拒绝**（N 条边要么全加要么全不加）。
-- `GET /api/nodes/{id}` → `{nodeId, state, resultMatrixId, code?, params?, reason?}`
+- `GET /api/nodes/{id}` → `{nodeId, state, resultMatrixId, resultMatrixIds?, code?, params?, reason?, warnings?, unitConversions?}`
   - 阶段 3 新增：读单个节点的权威状态快照。事件流有界且瞬时，重连或恢复工作区后前端靠它重建
     四态指示灯与错误码，无需回放历史事件。`state === "error"` 时附带结构化 `code`+`params`。
   - `state === "dirty"` 时附带 `reason`（2026-10-27，纯增量）：
     `notRequested`（建了还没要求计算）/ `upstreamChanged`（上游矩阵或节点变了）/
     `definitionChanged`（参数或连线被改过）。四态灯不变；`reason` 让两种"灰"可区分。
+  - `warnings?` 是单位检查建议，`unitConversions?` 是 auto 档实际做过的换算；两者都只描述
+    当前这批数字，随结果出现/清除，不落盘。`unitConversions` 每项形如
+    `{formula, pair, factor, from, to}`（`formula` 是输出列序号）。
 - `GET /api/nodes` → `{nodes: [id, …]}`
   - 阶段 3 新增：列出服务端当前全部计算节点 id，供前端把恢复出的公式卡与服务端权威集合对齐。
 - `PATCH /api/nodes/{id}` `{formula?, inputs?}` → 触发重算调度
@@ -71,9 +97,16 @@ GET /api/hello
 - `DELETE /api/nodes/{id}` — 有依赖者时 `409 {code:"hasDependents"}`（关闭保护的服务端侧）
   - 成功时一并释放该节点的结果矩阵（前端关卡即回收其显示缓存对应的服务端副本）。
 - `POST /api/nodes/{id}/cancel` — 长任务取消
+- `GET /api/nodes/{id}/result?start=&count=` → 二进制帧
+  - 与 `GET /api/matrices/{id}/window` 同形（同样的 `start`/`count` 整数校验与默认值），
+    但读取的是该节点输出 0 的结果矩阵。
+- 节点创建、`PATCH`、`GET` 和 `compute` 的响应都可能在 `done` 时附带 `warnings` 与
+  `unitConversions`（与事件流里的同名增量字段一致）；没有内容时字段省略。
 
 ### 事件
-- `GET /api/events?since=<seq>&timeout=25` → `[{seq, nodeId?, matrixId?, state, code?, params?}]`
+- `GET /api/events?since=<seq>&timeout=25` → `[{seq, nodeId?, matrixId?, state, code?, params?, warnings?, unitConversions?}]`
+  - `since` 缺省 0，`timeout` 缺省 25 秒；两者必须是十进制整数，负数或非整数 ⇒
+    `400 {code:"invalidQuery", params:{parameter:"since" | "timeout"}}`；`timeout` 限制在 1–60 秒。
   - `state ∈ dirty | computing | done | error`（前端指示灯：灰/黄/绿/红）
 
 ## 载荷编码（二进制帧 · 稠密矩阵显示协议）
@@ -89,7 +122,7 @@ namesLen   u32                    names JSON 的字节数
 totalRows  u32                    该矩阵的总行数（与窗口无关）
 totalCols  u32                    该矩阵的总列数
 data       f64[rows*cols]         column-major，小端
-names      namesLen 字节的 JSON 数组（UTF-8），元素是 "Pos.1 annotation" 形式的标签
+names      namesLen 字节的 JSON 数组（UTF-8），元素是 "<posName>" 或 "<posName> <annotation>" 标签
 ```
 帧长恒为 `24 + rows*cols*8 + namesLen`；小端。`rows`/`cols` 描述**窗口**，
 `totalRows`/`totalCols` 描述**整张矩阵**——这是「只取前 100 行却知道表有 165 000 行」的唯一来源，
@@ -100,6 +133,10 @@ NaN 原样传输（IEEE 754），前端渲染为 `—` 的既有约定不变。
 
 旧帧 `DCM1`（magic `0x44434D31`、16 字节头、无 total 字段）仍然**被接收**：
 `POST /api/matrices/raw` 两个 magic 都认，`total*` 缺省等于窗口大小。服务端只发 DCM2。
+
+显示标签的边界是第一个空格：位置名本身是不含空格的单标识符，后面的部分整体是 annotation
+（可以再含空格）。不写成 `Pos.N annotation` 的非 `Pos.` 位置名也按同一规则解析；
+`Inlet temp` 是位置名 `Inlet` + 注释 `temp`，不是位置名 `Inlet temp`。
 
 **响应写回**：服务端对每个连接开 `TCP_NODELAY`，且头与体合并为**一次** `send`。
 分两次写会让 Nagle 把第二段压到对端的延迟 ACK 之后——探针实测每个请求固定多出 40 ms，
@@ -163,14 +200,24 @@ NaN 原样传输（IEEE 754），前端渲染为 `—` 的既有约定不变。
 ## 结构化错误
 
 ```
-HTTP 4xx/5xx + { "code": "...", "params": {...}, "position"?: number }
+HTTP 4xx/5xx + { "code": "...", "params"?: {...} }
 ```
 
-沿用 `expression.ts` 现有码表并扩展：
+当前信封没有顶层 `position`；公式错误的位置（如有）在 `params.position` 里，其它错误码
+也可在 `params` 里带自己的结构化细节（如 `invalidQuery.parameter`、
+`invalidColumnName.column/name`）。节点错误沿用 `GET /api/nodes/{id}` 的 `code` + `params`
+（节点状态），而不是 HTTP 错误信封。
+
+服务端当前会发出的 `code` 包括：
 `unexpectedChar unknownFunction expectedCloseAfterArgs badArgCount unknownColumn
-expectedClose unexpectedToken trailingToken shapeMismatch singular matrixRequired
-notImplemented backendUnavailable hasDependents cycle badFrame payloadTooLarge
-internalError upstreamError fitFailed filterFailed`
+expectedClose unexpectedToken trailingToken shapeMismatch notImplemented
+hasDependents cycle badFrame payloadTooLarge
+internalError upstreamError fitFailed filterFailed invalidQuery invalidColumnName
+badHash forbiddenOrigin persistenceUndecided trustUnavailable unknownMatrix unknownNode
+unknownSignature badSignatureParams unknownPort unboundPort columnContractViolation
+invalidParams runCancelled runtimeMissing scriptTimeout notFound`
+
+浏览器在传输失败时还会在本地使用 `backendUnavailable`；它不是服务端信封的一部分。
 
 **服务端永不发送面向用户的句子**；前端用 i18n key `formula.error.<code>` /
 `backend.error.<code>` 渲染。未知 code ⇒ 前端显示通用兜底句 + 原始 code（可见，不静默）。

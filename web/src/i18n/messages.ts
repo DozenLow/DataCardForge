@@ -32,6 +32,11 @@ export const dictionaries = {
     'backend.offline': '计算后端不可达 — 数值计算全部在后端进行，请启动后端后重试',
     'backend.mismatch': '计算后端版本不兼容（{detail}）— 请更新后端或前端',
     'backend.retry': '重试连接',
+    'backend.restarted.title': '计算后端已重启，当前工作区已停用',
+    'backend.restarted.body':
+      '页面里的结果来自已经结束的后端进程，继续计算会得到无意义的关联。请先保存工作区，再重新载入页面，并重新打开保存的文件；未保存的内容会丢失。',
+    'backend.restarted.save': '保存当前工作区',
+    'backend.restarted.reload': '重新载入页面',
     // Workspace environment lock (top-level `env` block of the save file). The banner states
     // the disagreement; the button only closes it — nothing here runs a script.
     'env.mismatch': '工作区环境戳与本机不一致（工作区 python {workspace} / 本机 python {local}）',
@@ -68,6 +73,7 @@ export const dictionaries = {
     'trust.revoke': '撤销本工作区信任',
     'status.loaded': '已加载 {name}（{rows} 行 × {cols} 列）',
     'status.loadedMany': '已加载 {count} 个文件',
+    'status.blankRowsKept': '已保留 {count} 个空行作为缺失值',
     'status.fileReplaced':
       '已替换为 {name}（{rows} 行 × {cols} 列）— 下游图表与公式卡已用新数据重算',
     'status.fileReplacedMany': '已替换为 {count} 个文件 — 下游图表与公式卡已用新数据重算',
@@ -326,6 +332,15 @@ export const dictionaries = {
     'dialog.loadFailed': '加载失败',
     'dialog.loadFailedBody': '无法加载「{name}」：{error}',
     'dialog.openWorkspaceFailed': '无法打开工作区文件',
+    'dialog.openWorkspaceFailedDetail': '无法打开工作区文件：{error}',
+    'dialog.pageErrorTitle': '页面显示出错',
+    'dialog.pageErrorBody':
+      '某个组件在显示时失败，页面无法继续。当前工作区还在内存里，可以先尝试保存当前工作区；重新载入页面后再打开保存的文件。',
+    'dialog.pageErrorSave': '尝试保存当前工作区',
+    'dialog.pageErrorReload': '重新载入页面',
+    'dialog.pageErrorSaved': '已生成工作区文件「{name}」。重新载入后请打开它。',
+    'dialog.pageErrorSaveFailed': '保存失败：{error}',
+    'dialog.unexpectedError': '出现未预期的错误，请查看控制台或重新载入页面',
 
     'card.formula': '公式 — {name}',
     'formula.namePlaceholder': '列名',
@@ -485,6 +500,9 @@ export const dictionaries = {
     // 跨量纲的一对：这一档也绝不换算，仍按原样计算并如实说出。
     'unit.warn.autoMismatch': '「{left}」{op}「{right}」：两侧单位不在同一量纲，未换算，按原样计算',
     'unit.warn.autoNote': '源表未被改写：结果是派生出的新表，换算只作用于本卡的输出列。',
+    // 自动换算发生过的列头来源标记（详情在 title 里）。视觉上先保持中性，样式独立。
+    'unit.conversion.marker': '换算',
+    'unit.conversion.detail': '自动换算：{from} → {to}（× {factor}）',
     // 「单位」设置对话框（顶部菜单）：全局默认档 + 歧义 token 的预确认 + 本工作区手动常量。
     'menu.units': '单位',
     'menu.unitsSettings': '单位设置…',
@@ -650,6 +668,11 @@ export const dictionaries = {
     'backend.offline': 'Compute backend unreachable — all numeric computation runs server-side; start the backend and retry',
     'backend.mismatch': 'Compute backend version mismatch ({detail}) — update the backend or frontend',
     'backend.retry': 'Retry connection',
+    'backend.restarted.title': 'The compute backend restarted; this workspace is stopped',
+    'backend.restarted.body':
+      'The results on this page belong to a backend process that no longer exists, so continuing would bind to meaningless state. Save the workspace, reload the page, then open the saved file. Anything not saved will be lost.',
+    'backend.restarted.save': 'Save current workspace',
+    'backend.restarted.reload': 'Reload page',
     // Workspace environment lock — see the zh dictionary for the rule (a notice, never a run).
     'env.mismatch':
       'The workspace environment stamp does not match this machine (workspace python {workspace} / machine python {local})',
@@ -693,6 +716,7 @@ export const dictionaries = {
     'trust.revoke': 'Revoke this workspace’s trust',
     'status.loaded': 'Loaded {name} ({rows} rows × {cols} cols)',
     'status.loadedMany': 'Loaded {count} files',
+    'status.blankRowsKept': 'Kept {count} blank row(s) as missing values',
     'status.fileReplaced':
       'Replaced with {name} ({rows} rows × {cols} cols) — dependent charts and cards now run on the new data',
     'status.fileReplacedMany': 'Replaced with {count} files — dependent charts and cards now run on the new data',
@@ -949,6 +973,15 @@ export const dictionaries = {
     'dialog.loadFailed': 'Load Failed',
     'dialog.loadFailedBody': 'Cannot load "{name}": {error}',
     'dialog.openWorkspaceFailed': 'Cannot open the workspace file',
+    'dialog.openWorkspaceFailedDetail': 'Cannot open the workspace file: {error}',
+    'dialog.pageErrorTitle': 'The page failed to render',
+    'dialog.pageErrorBody':
+      'A component failed while displaying, so the page cannot continue. The workspace is still in memory, so you can try saving it; reload the page and open the saved file.',
+    'dialog.pageErrorSave': 'Try to save the workspace',
+    'dialog.pageErrorReload': 'Reload the page',
+    'dialog.pageErrorSaved': 'Saved "{name}". Open it after reloading.',
+    'dialog.pageErrorSaveFailed': 'Save failed: {error}',
+    'dialog.unexpectedError': 'An unexpected error occurred. Check the console or reload the page.',
 
     'card.formula': 'Formula — {name}',
     'formula.namePlaceholder': 'Column name',
@@ -1117,6 +1150,8 @@ export const dictionaries = {
       '"{left}" {op} "{right}": the two sides are in different dimensions, so nothing was converted and the numbers are computed as-is',
     'unit.warn.autoNote':
       'The source table was not rewritten: the result is a derived table, and the conversion only affects this card\'s output column.',
+    'unit.conversion.marker': 'conv.',
+    'unit.conversion.detail': 'Auto-converted: {from} → {to} (× {factor})',
     // The 「单位」 settings dialog (top bar): global default tier, pre-confirmations and this
     // workspace's manual constants.
     'menu.units': 'Units',

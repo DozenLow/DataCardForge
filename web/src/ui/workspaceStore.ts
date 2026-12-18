@@ -27,6 +27,7 @@ import {
 } from './cardMetrics.ts';
 import { DependencyGraph } from '../core/DependencyGraph.ts';
 import { MatrixData } from '../core/MatrixData.ts';
+import { normalizePositionNames } from '../core/columnNames.ts';
 import {
   NO_UNIT,
   candidateByUnit,
@@ -89,6 +90,7 @@ import {
   INPUT_PORT_SOURCE,
   REGRESSION_SIGNATURE,
   UNIT_CONVERT_SIGNATURE,
+  WorkspaceFormatError,
   chartPortId,
   validateWorkspaceCards,
 } from './migrate.ts';
@@ -133,8 +135,10 @@ export function hasBackendCapability(state: BackendStatus, capability: string): 
  * the UI renders a banner from this; nothing ever falls back to local compute silently.
  */
 interface BackendStatus {
-  state: 'unknown' | 'online' | 'offline' | 'mismatch';
+  state: 'unknown' | 'online' | 'offline' | 'mismatch' | 'restarted';
   build?: string;
+  /** This backend process. Kept on the status only for diagnostics; the stop gate is state. */
+  bootId?: string;
   protocol?: number;
   /** Additive capability advertisements; UI visibility is gated by this snapshot. */
   capabilities?: string[];
@@ -934,7 +938,10 @@ function emptyPreview(): ScriptPreview {
 /** Read just the first rows of one stored output matrix (never the whole table). */
 async function readScriptPreview(matrixId: number): Promise<ScriptPreview | null> {
   const frame = await backendClient.window(matrixId, 0, SCRIPT_PREVIEW_ROWS);
-  if (!frame.ok) return null;
+  if (!frame.ok) {
+    reportUnexpectedFailure(frame.code);
+    return null;
+  }
   const columns = frame.data ?? [];
   const rows = frame.rows ?? 0;
   const head: number[][] = [];
@@ -1736,6 +1743,8 @@ interface WorkspaceState {
   signatures: SignatureDto[];
   /** Handshake with the compute backend; result is stored in `backend`, never silent. */
   connectBackend: () => Promise<void>;
+  /** Cheap liveness/session poll; stops the page when the backend process is replaced. */
+  pollBackendSession: () => Promise<void>;
   /** Register a freshly parsed matrix server-side; records the node/matrix id mapping. */
   registerMatrixWithBackend: (name: string, columns: MatrixSnapshot['columns']) => Promise<number | null>;
   /** Server matrix id for a local matrix id, once registered (null while offline). */
@@ -1784,6 +1793,11 @@ const matrixUploads = new Map<number, Promise<number | null>>();
 
 /** Highest backend event `seq` already applied; the long-poll resumes after it. */
 let lastEventSeq = 0;
+/**
+ * The backend process this page first talked to. A later handshake with a different value
+ * means every node/matrix the browser holds belongs to a process that no longer exists.
+ */
+let knownBackendBootId: string | null = null;
 /** The single live event subscription. Re-armed whenever the backend comes back online. */
 let eventLoopAbort: AbortController | null = null;
 
@@ -1793,6 +1807,18 @@ function stopEventLoop(): void {
     eventLoopAbort.abort();
     eventLoopAbort = null;
   }
+}
+
+/**
+ * A result-window or cell-edit request failed for a reason other than transport loss.
+ * Normal operation has no expected failures on these paths, so any remaining code means
+ * the client or server broke an invariant. Say so generically instead of letting a table
+ * stop updating or silently stay empty; transport loss keeps using the offline banner.
+ */
+function reportUnexpectedFailure(code: string | undefined): void {
+  if (code === 'backendUnavailable') return;
+  const state = useWorkspace.getState();
+  state.showToast('error', translatorFor(state.locale)('dialog.unexpectedError'));
 }
 
 function sleep(ms: number): Promise<void> {
@@ -2709,7 +2735,10 @@ async function fetchSummaryTable(
   const status = await backendClient.getNode(nodeId);
   if (!status || status.state !== 'done' || status.resultMatrixId < 0) return null;
   const frame = await backendClient.window(status.resultMatrixId, 0, SUMMARY_STATS.length);
-  if (!frame.ok) return null;
+  if (!frame.ok) {
+    reportUnexpectedFailure(frame.code);
+    return null;
+  }
   // The labels come from the user's catalog filter, never from the frame. A legacy or
   // malformed node can report more rows than that filter; do not create unlabelled rows.
   const rows = Math.max(0, Math.min(frame.rows ?? 0, stats.length));
@@ -3021,6 +3050,8 @@ async function fetchResultRows(resultMatrixId: number, rowBudget: number): Promi
     if (!frame.ok) {
       if (frame.code === 'backendUnavailable') {
         useWorkspace.setState({ backend: { state: 'offline', error: frame.code } });
+      } else {
+        reportUnexpectedFailure(frame.code);
       }
       return null;
     }
@@ -3045,7 +3076,10 @@ async function fetchResultRows(resultMatrixId: number, rowBudget: number): Promi
   const matrix = new MatrixData();
   for (let c = 0; c < columns.length; ++c) {
     const label = names[c] ?? `Pos.${c + 1}`;
-    const space = label.startsWith('Pos.') ? label.indexOf(' ') : -1;
+    // Position names are single tokens now (validated at ingestion), so the first space
+    // is always the posName/annotation boundary — including for names not starting with
+    // "Pos.". This mirrors Matrix::labelParsed in the backend.
+    const space = label.indexOf(' ');
     const posName = space > 0 ? label.slice(0, space) : label;
     const annotation = space > 0 ? label.slice(space + 1) : '';
     matrix.appendColumn(posName, columns[c]);
@@ -4989,6 +5023,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         void backendClient.patchCells(backendId, [{ row, col, value }]).then((result) => {
           if (!result.ok && result.code === 'backendUnavailable') {
             set({ backend: { state: 'offline', error: result.code } });
+          } else if (!result.ok) {
+            reportUnexpectedFailure(result.code);
           }
         });
       }
@@ -7085,7 +7121,19 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     backend: { state: 'unknown' },
     signatures: [],
     connectBackend: async () => {
+      // Once a replacement process has been seen, only a page reload may leave this state:
+      // an automatic retry against the new backend would silently bind cards to fresh,
+      // empty nodes and make the lost session look alive.
+      if (get().backend.state === 'restarted') return;
       const info = await backendClient.hello();
+      if (info.ok && info.bootId && knownBackendBootId !== null &&
+          knownBackendBootId !== info.bootId) {
+        stopEventLoop();
+        set({
+          backend: { state: 'restarted', build: info.build, bootId: info.bootId },
+        });
+        return;
+      }
       const missing = info.ok
         ? REQUIRED_CAPABILITIES.filter((cap) => !(info.capabilities ?? []).includes(cap))
         : [];
@@ -7099,10 +7147,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         return;
       }
       if (info.ok) {
+        // The session binding is established only by a handshake that can actually use
+        // the backend; a refused handshake must not make the next process look like a
+        // replacement of a session the page never had.
+        if (info.bootId) knownBackendBootId = info.bootId;
         set({
           backend: {
             state: 'online',
             build: info.build,
+            ...(info.bootId !== undefined ? { bootId: info.bootId } : {}),
             protocol: info.protocol,
             capabilities: [...(info.capabilities ?? [])],
           },
@@ -7124,6 +7177,21 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         stopEventLoop();
         set({ backend: { state: 'offline', error: info.error ?? 'unreachable' } });
       }
+    },
+
+    pollBackendSession: async () => {
+      if (get().backend.state === 'restarted') return;
+      const info = await backendClient.hello();
+      if (!info.ok || !info.bootId) return;
+      // Only a successful handshake establishes which process this page is bound to. A
+      // liveness poll before the first connection must not invent that binding: a later
+      // restart would otherwise stop a page that never held any server state.
+      if (knownBackendBootId === null) return;
+      if (info.bootId === knownBackendBootId) return;
+      stopEventLoop();
+      set({
+        backend: { state: 'restarted', build: info.build, bootId: info.bootId },
+      });
     },
 
     registerMatrixWithBackend: async (name, columns) => {
@@ -7294,8 +7362,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
       const matrices = new Map<number, MatrixData>();
       for (const entry of snapshot.matrices) {
+        const names = normalizePositionNames(entry.columns);
+        if (names.failure) {
+          throw new WorkspaceFormatError(
+            `matrix #${entry.id} "${entry.name}", column ${names.failure.column + 1}: ` +
+              `position name "${names.failure.name}" is not a single identifier token`,
+          );
+        }
         const matrix = new MatrixData();
-        for (const col of entry.columns) {
+        for (const col of names.columns) {
           matrix.appendColumn(col.posName, col.data.slice());
           const index = matrix.columnCount() - 1;
           matrix.setColumnAnnotation(index, col.annotation);
@@ -7475,6 +7550,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       outputSlotPulls.clear();
       workspaceEpoch += 1;
       lastEventSeq = 0;
+      // Test isolation: a page never calls reset() to leave the stop gate in production.
+      knownBackendBootId = null;
       stopEventLoop();
       set({
         cards: [],

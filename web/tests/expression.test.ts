@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { compile, evaluateExpression, ExpressionError } from '../src/core/expression.ts';
+import {
+  compile,
+  evaluateExpression,
+  ExpressionError,
+  isColumnIdentifier,
+} from '../src/core/expression.ts';
 
 const cols = (data: Record<string, number[]>) =>
   Object.entries(data).map(([name, d]) => ({ name, data: d }));
@@ -338,6 +343,27 @@ describe('expression engine', () => {
 
     it('resolves the position name of an annotated column', () => {
       expect(evaluateExpression('Pos.1 + Pos.2', annotated)).toEqual([11, 22]);
+    });
+
+    it('resolves a non-Pos position name separately from its annotation', () => {
+      const custom = cols({
+        'Inlet temp': [1, 2],
+        'Pos.2 other': [3, 4],
+      });
+      expect(evaluateExpression('Inlet + other', custom)).toEqual([4, 6]);
+      expect(evaluateExpression('Inlet + temp', custom)).toEqual([2, 4]);
+    });
+
+    it('accepts only one bare identifier token as a position name', () => {
+      expect(isColumnIdentifier('Pos.1')).toBe(true);
+      expect(isColumnIdentifier('inlet_temp')).toBe(true);
+      expect(isColumnIdentifier('温度_1')).toBe(true);
+      expect(isColumnIdentifier('Inlet temp')).toBe(false);
+      expect(isColumnIdentifier('Pos. 1')).toBe(false);
+      expect(isColumnIdentifier('a、b')).toBe(false);
+      expect(isColumnIdentifier('a/b')).toBe(false);
+      expect(isColumnIdentifier('1abc')).toBe(false);
+      expect(isColumnIdentifier('')).toBe(false);
     });
 
     it('resolves position names case-insensitively', () => {

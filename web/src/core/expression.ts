@@ -976,9 +976,35 @@ export function keysForColumn(label: string): string[] {
     if (posName.length > 4) keys.push(posName.slice(4)); // its number: "1"
     if (space >= 0 && space + 1 < lower.length) keys.push(lower.slice(space + 1)); // annotation
   } else if (space >= 0 && space + 1 < lower.length) {
+    // Non-Pos position names are identities as well: accept both the bare name and the
+    // annotation, exactly as the C++ engine does for the same label.
+    keys.push(lower.slice(0, space));
     keys.push(lower.slice(space + 1));
   }
   return keys;
+}
+
+/**
+ * True when `name` is exactly one bare identifier token in this grammar.
+ *
+ * Column position names use this rule: a space, tab, comma (including the enumeration
+ * comma), operator or bracket is a separator, not part of the name, so accepting it would
+ * make the displayed label ("posName annotation") ambiguous when something later splits it
+ * again.
+ */
+export function isColumnIdentifier(name: string): boolean {
+  if (name.length === 0) return false;
+  try {
+    const tokens = tokenize(name);
+    return (
+      tokens.length === 2 &&
+      tokens[0].type === 'ident' &&
+      !tokens[0].quoted &&
+      tokens[0].value === name
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function compile(

@@ -29,6 +29,7 @@
 - 🧭 **项目演进史**（`history.md`）— 把决策/日志/踩坑/审计按因果链串成一条历史：四个时代、四条螺旋线、教训清单与现状
   - [项目演进史（DataCardForge）](history.md) · [EN](history.en.md) ← **先读这篇再进各分册**
 - 📌 **决策记录**（`decisions/`）— 已经拍板、影响后续的方向性结论
+  - [后端重启停住、列身份与严格输入](decisions/2026-12-18-restart-stop-and-column-identity.md) ← 🔒 **最新**：进程换代只停住不重绑；位置名单标识符、重名整表 `Pos.N`；换算来源在列头可见且不落盘
   - [T2（浏览器 WASM SIMD worker）不做：余量由后端 + 可见降级承担](decisions/2026-11-28-t2-wasm-not-doing.md) ← 🔒 **最新**：三层只兑现两层（T1 展示 / T3 原生后端），跨层夹具继续强制
   - [架构页发布：生成页不入库，缺席时干净缺席](decisions/2026-12-12-architecture-pages-local-only.md) ← 🔒 **最新**：`/architecture/` 双场景语义冻结；公网路由未接、另行决策
   - [单位解析：显式算符语法、跨端对齐与留痕守卫](decisions/2026-12-17-units-composite-syntax.md) ← 🔒 **最新**：`_` 只作词界；留痕守卫把 `ug_mL → mL` 变成两读法待确认；第二批 G1/G3/G4 未做
@@ -86,6 +87,7 @@
   - [`1.txt`](sampleData/1.txt) · [`2.txt`](sampleData/2.txt) · [`generate_matrix.py`](sampleData/generate_matrix.py)
 - 🖼 **图**（`diagrams/`）— 所有示意图的 SVG 与交互页，见下节[图](#图diagrams)
 - 📅 **开发日志**（`log/`）— 按日期记录进展（**最新 2026-12-18**）
+  - [2026-12-18 运行时契约收口批次](log/2026-12-18-runtime-contracts.md)（后端重启停住、列身份与重复回退、换算来源标记、严格输入、页面兜底、CSV 空行提示、float32 拒收与测试 pandas）
   - [2026-12-18 低风险缺陷修复批次](log/2026-12-18-bugfix-batch.md)（图表大列白屏、JSON/数字解析、静态文件上限、CSV 空行、GET 节点字段、取消唤醒、UI 状态清理与导出/工具链；架构级项另列）
   - [2026-12-18 独立复核续轮](log/2026-12-18-followup.md)（DeepSeek/Qwen/Mai Code + n2 盲测：方括号歧义/守卫合并、Export All Charts、成对图 Y 轴单位、DCM2 名称校验、CSS 行距；框架质疑只记录）
   - [2026-12-17 正确性批次](log/2026-12-17-correctness-batch.md)（分类列/单位/拟合标注/缩放/表滚动/导出图例 + 人物复测修正；待重启部署）

@@ -80,6 +80,7 @@
     {"name": "bracketed-fullwidth-brackets", "columns": [{"name": "Pos.1 时间_秒", "data": [1, 2]}, {"name": "Pos.2 地面速度_μm/s", "data": [10, 20]}], "expression": "【地面速度_μm/s】／2", "expect": [5, 10], "tol": 0},
     {"name": "fullwidth-punctuation", "columns": [{"name": "Pos.1 时间_秒", "data": [1, 2]}, {"name": "Pos.2 地面速度_μm/s", "data": [10, 20]}], "expression": "（时间_秒 ＋ 1）× 2", "expect": [4, 6], "tol": 0},
     {"name": "fullwidth-comma-in-call", "columns": [{"name": "Pos.1 时间_秒", "data": [1, 2]}, {"name": "Pos.2 地面速度_μm/s", "data": [10, 20]}], "expression": "IF(时间_秒 > 1， 1， 0)", "expect": [0, 1], "tol": 0},
+    {"name": "non-pos-position-name", "columns": [{"name": "Inlet temp", "data": [1, 2]}, {"name": "Pos.2 other", "data": [3, 4]}], "expression": "Inlet + other", "expect": [4, 6], "tol": 0},
     {"name": "err-unknown-column-cjk", "columns": [{"name": "Pos.1 时间_秒", "data": [1, 2]}, {"name": "Pos.2 地面速度_μm/s", "data": [10, 20]}], "expression": "找不到的列 * 2", "error": {"code": "unknownColumn"}},
     {"name": "err-unclosed-bracket", "columns": [{"name": "Pos.1 时间_秒", "data": [1, 2]}, {"name": "Pos.2 地面速度_μm/s", "data": [10, 20]}], "expression": "[Pos.1", "error": {"code": "expectedClose", "position": 0}},
     {"name": "err-number-two-dots", "columns": [{"name": "A", "data": [1]}], "expression": "1.2.3", "error": {"code": "trailingToken"}},

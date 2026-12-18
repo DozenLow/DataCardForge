@@ -15,12 +15,11 @@ import {
   parseFiles,
   pickFiles,
   readWorkspace,
-  serializeWorkspace,
 } from './fileActions.ts';
 import { exportLiveChart } from '../charts/export.ts';
 import { isChartCard, isMatrixCard, isScriptCard, type MatrixSource } from './types.ts';
-import { hashWorkspaceBytes } from './workspaceTrust.ts';
 import { armAlertAudio } from './alerts.ts';
+import { saveWorkspaceToFile } from './saveWorkspaceFile.ts';
 import { useWorkspace } from './workspaceStore.ts';
 import { CardCanvas } from './components/CardCanvas.tsx';
 import { EditingMenuHost } from './components/EditingMenu.tsx';
@@ -28,10 +27,12 @@ import { HelpDialog } from './components/HelpDialog.tsx';
 import { MenuBar } from './components/MenuBar.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { BlockingGate } from './components/BlockingGate.tsx';
+import { RestartGate } from './components/RestartGate.tsx';
 import { TrustPanel } from './components/TrustPanel.tsx';
 import { WorkspaceEnvBanner } from './components/WorkspaceEnvBanner.tsx';
 
 const WORKSPACE_ACCEPT = '.json,application/json';
+const BACKEND_SESSION_POLL_MS = 5_000;
 
 
 export default function App() {
@@ -44,9 +45,9 @@ export default function App() {
   const cascadeCards = useWorkspace((s) => s.cascadeCards);
   const resetView = useWorkspace((s) => s.resetView);
   const closeAllCards = useWorkspace((s) => s.closeAllCards);
-  const toSnapshot = useWorkspace((s) => s.toSnapshot);
   const loadSnapshot = useWorkspace((s) => s.loadSnapshot);
   const connectBackend = useWorkspace((s) => s.connectBackend);
+  const pollBackendSession = useWorkspace((s) => s.pollBackendSession);
   const startBackendEventLoop = useWorkspace((s) => s.startBackendEventLoop);
   const stopBackendEventLoop = useWorkspace((s) => s.stopBackendEventLoop);
   const backendStatus = useWorkspace((s) => s.backend);
@@ -84,6 +85,15 @@ export default function App() {
     void connectBackend();
   }, [connectBackend]);
 
+  // A process replacement is not a connection blip. The handshake is cheap enough to ask
+  // every few seconds; the store turns a changed boot id into the terminal gate.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void pollBackendSession();
+    }, BACKEND_SESSION_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [pollBackendSession]);
+
   // The event stream is how results reach the browser (nothing computes locally). Arm it for
   // the life of the app; `connectBackend` re-arms it after a reconnect, and unmount tears it
   // down so a hot reload cannot leave two long-polls running against one backend.
@@ -91,6 +101,23 @@ export default function App() {
     startBackendEventLoop();
     return () => stopBackendEventLoop();
   }, [startBackendEventLoop, stopBackendEventLoop]);
+
+  // React boundaries do not catch async work or event handlers. Those still deserve a
+  // visible, generic failure notice instead of a silent console line.
+  useEffect(() => {
+    const report = (error: unknown) => {
+      console.error(error);
+      showToast('error', t('dialog.unexpectedError'));
+    };
+    const onError = (event: ErrorEvent) => report(event.error ?? event.message);
+    const onRejection = (event: PromiseRejectionEvent) => report(event.reason);
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, [showToast, t]);
 
   /** Parse dropped / picked files and open them as one multi-file matrix card. */
   const ingestFiles = useCallback(
@@ -103,6 +130,16 @@ export default function App() {
       }
 
       if (loaded.length === 0) return;
+      const blankRows = loaded.reduce(
+        (total, entry) =>
+          total +
+          entry.matrix
+            .importNotices()
+            .filter((notice) => notice.kind === 'blankRows')
+            .reduce((sum, notice) => sum + notice.count, 0),
+        0,
+      );
+      const blankNote = blankRows > 0 ? ` — ${t('status.blankRowsKept', { count: blankRows })}` : '';
 
       addMatrixCard(loaded);
 
@@ -113,10 +150,13 @@ export default function App() {
             name: only.name,
             rows: only.matrix.rowCount(),
             cols: only.matrix.columnCount(),
-          }),
+          }) + blankNote,
         );
       } else {
-        setStatus(t('status.loadedMany', { count: loaded.length }));
+        setStatus(t('status.loadedMany', { count: loaded.length }) + blankNote);
+      }
+      if (blankRows > 0 && failures.length === 0) {
+        showToast('info', t('status.blankRowsKept', { count: blankRows }));
       }
       invalidateLayout();
     },
@@ -156,6 +196,16 @@ export default function App() {
 
       const replaced = state.replaceCardSources(cardId, loaded, slot?.index);
       if (!replaced) return;
+      const blankRows = loaded.reduce(
+        (total, entry) =>
+          total +
+          entry.matrix
+            .importNotices()
+            .filter((notice) => notice.kind === 'blankRows')
+            .reduce((sum, notice) => sum + notice.count, 0),
+        0,
+      );
+      const blankNote = blankRows > 0 ? ` — ${t('status.blankRowsKept', { count: blankRows })}` : '';
 
       if (loaded.length === 1) {
         const only = loaded[0];
@@ -164,11 +214,12 @@ export default function App() {
             name: only.name,
             rows: only.matrix.rowCount(),
             cols: only.matrix.columnCount(),
-          }),
+          }) + blankNote,
         );
       } else {
-        setStatus(t('status.fileReplacedMany', { count: loaded.length }));
+        setStatus(t('status.fileReplacedMany', { count: loaded.length }) + blankNote);
       }
+      if (blankRows > 0) showToast('info', t('status.blankRowsKept', { count: blankRows }));
     },
     [showToast, t],
   );
@@ -198,29 +249,14 @@ export default function App() {
 
   const onSaveWorkspace = useCallback(() => {
     try {
-      const snapshot = toSnapshot();
-      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      const name = `datacardforge-${stamp}.json`;
-      const text = serializeWorkspace(snapshot);
-      const bytes = downloadText(name, text, 'application/json');
+      const { name, bytes } = saveWorkspaceToFile();
       setStatus(t('status.exported', { name, size: formatBytes(bytes) }));
-      // The save is the user's own action on their own work: the file just written is
-      // trusted by definition, so reopening it does not ask again. The hash is of the exact
-      // UTF-8 bytes the Blob got (the download helper wraps this text verbatim).
-      const scriptIds = snapshot.cards
-        .filter((card) => isScriptCard(card))
-        .map((card) => card.id);
-      if (scriptIds.length > 0) {
-        void hashWorkspaceBytes(new TextEncoder().encode(text).buffer).then((hash) =>
-          useWorkspace.getState().recordSavedWorkspace(hash, scriptIds),
-        );
-      }
     } catch (error) {
       showToast('error', t('status.saveFailed', {
         error: error instanceof Error ? error.message : String(error),
       }));
     }
-  }, [toSnapshot, showToast, t]);
+  }, [showToast, t]);
 
   const onOpenWorkspace = useCallback(async () => {
     const files = await pickFiles(false, WORKSPACE_ACCEPT);
@@ -241,7 +277,9 @@ export default function App() {
       }));
       invalidateLayout();
     } catch (error) {
-      showToast('error', t('dialog.openWorkspaceFailed'));
+      showToast('error', t('dialog.openWorkspaceFailedDetail', {
+        error: error instanceof Error ? error.message : String(error),
+      }));
       void error;
     }
   }, [loadSnapshot, showToast, t]);
@@ -353,9 +391,11 @@ export default function App() {
 
   const exportable = cards.some(isMatrixCard) && matrices.size > 0;
   const hasCharts = cards.some(isChartCard);
+  const backendRestarted = backendStatus.state === 'restarted';
 
   return (
-    <div className="app" ref={shellRef}>
+    <>
+    <div className="app" ref={shellRef} inert={backendRestarted}>
       <MenuBar
         onNewTable={() => void onNewTable()}
         onOpenWorkspace={() => void onOpenWorkspace()}
@@ -369,7 +409,9 @@ export default function App() {
         onResetView={onResetView}
         onCloseAll={onCloseAll}
       />
-      {backendStatus.state !== 'online' && backendStatus.state !== 'unknown' ? (
+      {backendStatus.state !== 'online' &&
+      backendStatus.state !== 'unknown' &&
+      backendStatus.state !== 'restarted' ? (
         <div className="backend-banner" role="alert">
           <span>
             {backendStatus.state === 'mismatch'
@@ -405,5 +447,11 @@ export default function App() {
           because `App` already holds it. */}
       <EditingMenuHost locale={locale} />
     </div>
+    {backendRestarted ? (
+      <RestartGate
+        onReload={() => window.location.reload()}
+      />
+    ) : null}
+    </>
   );
 }

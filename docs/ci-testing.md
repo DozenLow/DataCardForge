@@ -11,6 +11,10 @@
 | `diff_fuzz`、`nodes_stress`、`http_stress`、`perf_gate`、`perf_gate_paths` | 尚未接入按需 CI；仍可本地运行 | 不设定时触发。需要时在具备依赖的开发环境运行：`DC_RUN_FUZZ=1`、`DC_RUN_STRESS=1` 或 `DC_RUN_BENCH=1` 配合 `ctest -R` 选中对应套件。常规 CTest 中预期跳过；fuzz/stress/perf_gate_paths 在 CMake 未找到系统 Python 3 时不注册，不能把未注册当成通过。 |
 | Windows / macOS | `windows-compile`、`macos-compile` / 作业日志 | 每个 PR 和推送 `main`；目前仅编译，不计为该平台测试通过。 |
 
+`backend-test` 在运行 CTest 前会把 `backend/tests/py/requirements-test.txt` 装进
+`third_party/test-pylib`；`run_py_suite.cmake` 只给 Python 测试套件追加这个 `PYTHONPATH` 目录。
+因此 pandas 之类只作为测试依赖参与 `py_runner` 的真实 DataFrame 用例，不进入脚本卡的发行运行时。
+
 先看作业日志判断是测试失败还是环境没准备好，再查报告确认是通过、失败、预期未运行，还是必跑项漏跑。报告缺失不代表通过。CI 规则见 [工作流](../.github/workflows/ci.yml)。
 
 ## 提交前按需长测

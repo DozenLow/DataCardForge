@@ -6,6 +6,8 @@
  * it outside a worker scope throws (`self is not defined`).
  */
 
+import type { ImportNotice } from '../core/MatrixData.ts';
+
 export interface ColumnPayload {
   posName: string;
   annotation: string;
@@ -14,7 +16,7 @@ export interface ColumnPayload {
 }
 
 export type ParseResponse =
-  | { id: number; ok: true; columns: ColumnPayload[]; rows: number }
+  | { id: number; ok: true; columns: ColumnPayload[]; rows: number; notices?: ImportNotice[] }
   | { id: number; ok: false; error: string };
 
 export interface ParseRequest {

@@ -260,6 +260,12 @@ describe('CsvLoader', () => {
     ).rejects.toThrow(/mixes numeric and text/);
   });
 
+  it('names the file row and column of the first mixed cell', async () => {
+    await expect(
+      new CsvLoader().load(makeFile('a.csv', 'x,y\n1,2\n3,control\n')),
+    ).rejects.toThrow(/Row 3, column 2 \("y"\) mixes numeric and text/);
+  });
+
   it('loads a semicolon separated file', async () => {
     const mat = await new CsvLoader().load(makeFile('a.csv', '1;2;3\n4;5;6\n'));
     expect(mat.columnCount()).toBe(3);
@@ -272,6 +278,7 @@ describe('CsvLoader', () => {
     expect(mat.cell(0, 0)).toBe(1);
     expect(mat.cell(1, 0)).toBeNaN();
     expect(mat.cell(2, 0)).toBe(2);
+    expect(mat.importNotices()).toEqual([{ kind: 'blankRows', count: 1 }]);
   });
 });
 
@@ -387,13 +394,14 @@ describe('loadMatrixFile worker dispatch (fix F)', () => {
       data: col.data,
       categories: col.categories,
     }));
-    const restored = payloadToMatrix(columns);
+    const restored = payloadToMatrix(columns, [{ kind: 'blankRows', count: 2 }]);
 
     expect(restored.columnCount()).toBe(2);
     expect(restored.columnLabel(0)).toBe('temp °C');
     expect(restored.cell(0, 0)).toBe(1.5);
     expect(restored.cell(1, 0)).toBeNaN();
     expect(restored.column(1).categories).toEqual(['a', 'b', 'c']);
+    expect(restored.importNotices()).toEqual([{ kind: 'blankRows', count: 2 }]);
     // A copy, not an alias — the worker's arrays must never be mutated in place.
     columns[0].data[0] = 99;
     expect(restored.cell(0, 0)).toBe(1.5);

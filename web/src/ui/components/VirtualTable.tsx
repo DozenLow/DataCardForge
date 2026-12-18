@@ -48,6 +48,17 @@ export interface ColumnUnitChip {
   provenance?: string;
 }
 
+/**
+ * A compact marker for a column whose values passed through an automatic unit conversion.
+ * The table stays a dumb renderer; the card supplies the words and the full detail tooltip.
+ */
+export interface ColumnConversionMark {
+  /** Short visible text (e.g. 「换算」); kept separate from the unit chip. */
+  label: string;
+  /** Full sentence for the tooltip and the accessible name. */
+  title: string;
+}
+
 interface VirtualTableProps {
   matrix: MatrixData;
   readOnly: boolean;
@@ -85,6 +96,11 @@ interface VirtualTableProps {
   columnUnit?: (columnIndex: number) => ColumnUnitChip | null;
   /** Click on an ambiguous unit chip. The click never also selects the column. */
   onUnitChipClick?: (columnIndex: number, event: React.MouseEvent) => void;
+  /**
+   * Auto-conversion marker for a column header; null draws nothing. Separate from the
+   * unit chip so it can be restyled/highlighted without changing the unit's meaning.
+   */
+  columnConversion?: (columnIndex: number) => ColumnConversionMark | null;
 }
 
 export function VirtualTable({
@@ -102,6 +118,7 @@ export function VirtualTable({
   onInvalidEdit,
   columnUnit,
   onUnitChipClick,
+  columnConversion,
 }: VirtualTableProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [scrollLeft, setScrollLeft] = useState(0);
@@ -279,6 +296,7 @@ export function VirtualTable({
           <div className="vtable__corner" />
           {Array.from({ length: columnCount }, (_, c) => {
             const unit = columnUnit?.(c) ?? null;
+            const conversion = columnConversion?.(c) ?? null;
             return (
               <div
                 key={c}
@@ -321,6 +339,17 @@ export function VirtualTable({
                       </span>
                     ) : null}
                   </button>
+                ) : null}
+                {conversion ? (
+                  <span
+                    className="vtable__conversion-source"
+                    title={conversion.title}
+                    aria-label={conversion.title}
+                    role="img"
+                    data-testid={`column-conversion-${c}`}
+                  >
+                    {conversion.label}
+                  </span>
                 ) : null}
                 {/* Drag the right edge to widen/narrow the column. The handler stops
                     propagation so a resize never also selects the column. */}

@@ -78,8 +78,11 @@ function countOutsideQuotes(line: string, delim: string): number {
   return count;
 }
 
-/** Parse the whole text into a grid of raw cell strings. */
-export function parseCsv(text: string, delimiter: Delimiter): string[][] {
+/** Parse the whole text into a grid plus the count of interior blank records. */
+export function parseCsvDetailed(
+  text: string,
+  delimiter: Delimiter,
+): { rows: string[][]; blankRows: number } {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -127,14 +130,26 @@ export function parseCsv(text: string, delimiter: Delimiter): string[][] {
   // record (a one-field row), not padding; deleting it silently shifts every row after it.
   let end = rows.length;
   while (end > 0 && rows[end - 1].length === 1 && rows[end - 1][0].trim() === '') --end;
-  return rows.slice(0, end);
+  const kept = rows.slice(0, end);
+  let blankRows = 0;
+  for (const row of kept) {
+    if (row.length === 1 && row[0].trim() === '') ++blankRows;
+  }
+  return { rows: kept, blankRows };
+}
+
+/** Parse the whole text into a grid of raw cell strings. */
+export function parseCsv(text: string, delimiter: Delimiter): string[][] {
+  return parseCsvDetailed(text, delimiter).rows;
 }
 
 export class CsvLoader implements FileLoader {
   async load(file: File): Promise<MatrixData> {
     const text = await decodeText(file);
     const delimiter = sniffDelimiter(text);
-    const grid = parseCsv(text, delimiter);
-    return gridToMatrix(grid);
+    const { rows, blankRows } = parseCsvDetailed(text, delimiter);
+    const matrix = gridToMatrix(rows);
+    if (blankRows > 0) matrix.addImportNotice({ kind: 'blankRows', count: blankRows });
+    return matrix;
   }
 }

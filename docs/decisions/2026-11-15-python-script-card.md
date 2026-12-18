@@ -74,7 +74,7 @@ runner 拦不住（见「安全边界」），但语义上它们不是卡这个�
 | 整型 ndarray，存在 \|v\| > 2^53 | 拒（有损） |
 | list / tuple | `np.asarray` 后按 ndarray 规则（出 object / `<U` 即拒） |
 | bool / int / float 标量 | `float()` → 1×1 |
-| DataFrame | 需 RangeIndex(0..n-1) 且所有列可无损转 float64；自定义 index 拒，信息含 `reset_index(drop=True)` 建议 |
+| DataFrame | 需 RangeIndex(0..n-1) 且数值列为 float64；float32/float16 一律拒（不静默升位），自定义 index 拒，信息含 `reset_index(drop=True)` 建议 |
 | complex / object / str / datetime / ndim > 2 / None | 拒 |
 
 拒绝时 stderr 一行 JSON（invalidOutput + reason + actual）加一行人读信息；错误体形状

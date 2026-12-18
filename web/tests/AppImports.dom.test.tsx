@@ -11,6 +11,7 @@ import { useWorkspace } from '../src/ui/workspaceStore.ts';
 const store = useWorkspace.getState;
 const backendLifecycle = {
   connectBackend: store().connectBackend,
+  pollBackendSession: store().pollBackendSession,
   startBackendEventLoop: store().startBackendEventLoop,
   stopBackendEventLoop: store().stopBackendEventLoop,
 };
@@ -28,6 +29,7 @@ beforeEach(async () => {
   useWorkspace.setState({
     locale: 'en',
     connectBackend: async () => {},
+    pollBackendSession: async () => {},
     startBackendEventLoop: () => {},
     stopBackendEventLoop: () => {},
   });
@@ -151,6 +153,14 @@ describe('App file import and replacement', () => {
     expectLoadError();
   });
 
+  it('announces that an interior blank CSV row was kept as a missing value', async () => {
+    await drop(find('.canvas'), [dataFile('blanks.csv', 'x\n1\n\n2\n').file]);
+    expect(store().cards).toHaveLength(1);
+    expect(find('.statusbar__message').textContent).toContain(
+      'Kept 1 blank row(s) as missing values',
+    );
+  });
+
   it('replaces only the shown slot when the picker and parse finish on that slot', async () => {
     await seedCard();
     await selectSecondFile();
@@ -193,5 +203,15 @@ describe('App file import and replacement', () => {
     await pending.finish();
 
     expect(readCards()).toEqual([{ active: 0, files: [['newer.txt', 42], ['second.txt', 11]] }]);
+  });
+
+  it('blocks the application with the restart gate when the backend process is replaced', async () => {
+    await act(async () => {
+      useWorkspace.setState({ backend: { state: 'restarted' } });
+    });
+    expect(find('.app').hasAttribute('inert')).toBe(true);
+    expect(find('[data-testid="backend-gate"]').textContent).toContain(
+      'The compute backend restarted',
+    );
   });
 });

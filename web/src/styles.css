@@ -698,6 +698,28 @@ body {
   color: var(--text-dim);
 }
 
+/* Source marker for a result column whose numbers went through an automatic conversion.
+   A separate element/class on purpose: it can later be highlighted or recoloured without
+   changing the unit chip's meaning. */
+.vtable__conversion-source {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  padding: 0 4px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  color: var(--text-dim);
+  background: transparent;
+  font-size: 9.5px;
+  line-height: 1;
+  font-weight: 600;
+  white-space: nowrap;
+  user-select: none;
+  cursor: help;
+}
+
 .vtable__viewport {
   flex: 1 1 auto;
   min-height: 0;
@@ -3657,6 +3679,116 @@ body {
 .card--blocked {
   outline: 2px solid var(--danger);
   outline-offset: 1px;
+}
+
+/* The replacement-process gate: terminal until the page is reloaded. */
+.backend-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 7000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 18, 24, 0.58);
+  backdrop-filter: blur(2px);
+}
+
+.backend-gate__panel {
+  width: min(560px, 100%);
+  padding: 18px 20px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow-active);
+}
+
+.backend-gate__title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.backend-gate__body {
+  margin: 0 0 16px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.backend-gate__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.backend-gate__note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.backend-gate__note--error {
+  color: var(--danger);
+}
+
+/* Last-resort render failure: no application chrome is left to dim, so this is a whole
+   page. Saving remains possible because the workspace store lives outside React. */
+.root-error {
+  position: fixed;
+  inset: 0;
+  z-index: 7100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.root-error__panel {
+  width: min(560px, 100%);
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow-active);
+}
+
+.root-error__title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.root-error__body {
+  margin: 0 0 16px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.root-error__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.root-error__note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.root-error__note--error {
+  color: var(--danger);
 }
 
 

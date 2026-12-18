@@ -27,6 +27,8 @@ interface HelloInfo {
   ok: boolean;
   protocol?: number;
   build?: string;
+  /** This backend process, not this build; changes when the process is replaced. */
+  bootId?: string;
   capabilities?: string[];
   maxWindowRows?: number;
   /** Human-diagnosable reason for failure (code-style detail, not user prose). */
@@ -330,6 +332,7 @@ export class BackendClient {
       const info = await jsonRequest<{
         protocol: number;
         build: string;
+        bootId?: string;
         capabilities: string[];
         limits: { maxWindowRows: number };
       }>(this.base, '/hello');
@@ -340,6 +343,7 @@ export class BackendClient {
         ok: true,
         protocol: info.protocol,
         build: info.build,
+        bootId: info.bootId,
         capabilities: info.capabilities,
         maxWindowRows: info.limits.maxWindowRows,
       };

@@ -78,17 +78,30 @@ export function gridToMatrix(grid: string[][]): MatrixData {
     const tokens = rows.map((row) => (c < row.length ? row[c].trim() : ''));
     let hasNumeric = false;
     let hasText = false;
-    for (const token of tokens) {
+    let firstNumeric = -1;
+    let firstText = -1;
+    for (let row = 0; row < tokens.length; ++row) {
+      const token = tokens[row];
       // A missing cell is neither evidence of numbers nor of text: a column of numbers with
       // a few `NaN` gaps is numeric, not mixed.
       if (isMissingToken(token)) continue;
-      if (isImportNumeric(token)) hasNumeric = true;
-      else hasText = true;
+      if (isImportNumeric(token)) {
+        hasNumeric = true;
+        if (firstNumeric < 0) firstNumeric = row;
+      } else {
+        hasText = true;
+        if (firstText < 0) firstText = row;
+      }
     }
     if (hasNumeric && hasText) {
+      // The second kind is the cell that made the column impossible to read. Report its
+      // original file row (the header, when present, is row 1) and the failing column.
+      const offending = firstNumeric > firstText ? firstNumeric : firstText;
+      const fileRow = offending + 1 + (headerNames.length > 0 ? 1 : 0);
       const label = headerNames[c] || `Pos.${c + 1}`;
       throw new Error(
-        `Column "${label}" mixes numeric and text values; use blanks for missing values.`,
+        `Row ${fileRow}, column ${c + 1} ("${label}") mixes numeric and text values; ` +
+          'use blanks for missing values.',
       );
     }
 

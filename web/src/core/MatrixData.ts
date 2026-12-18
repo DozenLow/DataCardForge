@@ -21,8 +21,15 @@ interface MatrixColumn {
   categories?: string[];
 }
 
+/** A fact about how a source file was read; display-only and never part of a workspace. */
+export interface ImportNotice {
+  kind: 'blankRows';
+  count: number;
+}
+
 export class MatrixData {
   private m_columns: MatrixColumn[] = [];
+  private m_importNotices: ImportNotice[] = [];
 
   // ── Column operations ────────────────────────────────────────────────
 
@@ -55,6 +62,14 @@ export class MatrixData {
     if (index >= 0 && index < this.m_columns.length) {
       this.m_columns[index].categories = categories.slice();
     }
+  }
+
+  importNotices(): readonly ImportNotice[] {
+    return this.m_importNotices;
+  }
+
+  addImportNotice(notice: ImportNotice): void {
+    this.m_importNotices.push({ ...notice });
   }
 
   isCategoricalColumn(index: number): boolean {
@@ -129,6 +144,7 @@ export class MatrixData {
       copy.setColumnAnnotation(copy.columnCount() - 1, col.annotation);
       if (col.categories) copy.setColumnCategories(copy.columnCount() - 1, col.categories);
     }
+    for (const notice of this.m_importNotices) copy.addImportNotice(notice);
     return copy;
   }
 }

@@ -13,10 +13,14 @@
  *     dropped file would pay ~50 ms of startup for every single load.
  */
 import { MatrixData } from '../core/MatrixData.ts';
+import type { ImportNotice } from '../core/MatrixData.ts';
 import type { ColumnPayload, ParseRequest, ParseResponse } from './parseTypes.ts';
 
 /** Rebuild the UI-side model from the worker's plain payload. */
-export function payloadToMatrix(columns: ColumnPayload[]): MatrixData {
+export function payloadToMatrix(
+  columns: ColumnPayload[],
+  notices: readonly ImportNotice[] = [],
+): MatrixData {
   const matrix = new MatrixData();
   for (const col of columns) {
     matrix.appendColumn(col.posName, col.data.slice());
@@ -24,11 +28,12 @@ export function payloadToMatrix(columns: ColumnPayload[]): MatrixData {
     matrix.setColumnAnnotation(index, col.annotation);
     if (col.categories) matrix.setColumnCategories(index, col.categories);
   }
+  for (const notice of notices) matrix.addImportNotice(notice);
   return matrix;
 }
 
 type Pending = {
-  resolve: (columns: ColumnPayload[]) => void;
+  resolve: (matrix: MatrixData) => void;
   reject: (error: Error) => void;
 };
 
@@ -49,7 +54,7 @@ class ParseWorkerClient {
         const entry = this.pending.get(id);
         if (!entry) return;
         this.pending.delete(id);
-        if (rest.ok) entry.resolve(rest.columns);
+        if (rest.ok) entry.resolve(payloadToMatrix(rest.columns, rest.notices));
         else entry.reject(new Error(rest.error));
       };
       // A worker that dies (OOM, blocked by CSP mid-flight) must not hang the caller.
@@ -78,7 +83,7 @@ class ParseWorkerClient {
     const id = this.nextId++;
     return new Promise<MatrixData>((resolve, reject) => {
       this.pending.set(id, {
-        resolve: (columns) => resolve(payloadToMatrix(columns)),
+        resolve,
         reject,
       });
       try {
@@ -105,4 +110,3 @@ export const client = new ParseWorkerClient();
 export function disposeParseWorker(): void {
   client.terminate();
 }
-

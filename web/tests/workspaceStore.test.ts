@@ -723,6 +723,47 @@ describe('tile and cascade', () => {
 });
 
 describe('snapshot round-trip', () => {
+  it('keeps a unique non-Pos position name and its annotation', () => {
+    const source = new MatrixData();
+    source.appendColumn('Inlet', [1, 2]);
+    source.setColumnAnnotation(0, 'temp');
+    store().addMatrixCard([{ name: 'custom.csv', matrix: source }]);
+    const snapshot = store().toSnapshot();
+    store().reset();
+    store().loadSnapshot(snapshot);
+    const matrixId = [...store().matrices.keys()][0];
+    expect(store().matrices.get(matrixId)?.column(0).posName).toBe('Inlet');
+    expect(store().matrices.get(matrixId)?.column(0).annotation).toBe('temp');
+  });
+
+  it('falls back to Pos.N when custom position names collide', () => {
+    const source = new MatrixData();
+    source.appendColumn('inlet', [1, 2]);
+    source.appendColumn('Inlet', [3, 4]);
+    source.setColumnAnnotation(1, 'second');
+    store().addMatrixCard([{ name: 'dupes.csv', matrix: source }]);
+    const snapshot = store().toSnapshot();
+    store().reset();
+    store().loadSnapshot(snapshot);
+    const matrixId = [...store().matrices.keys()][0];
+    const restored = store().matrices.get(matrixId)!;
+    expect(restored.column(0).posName).toBe('Pos.1');
+    expect(restored.column(0).annotation).toBe('inlet');
+    expect(restored.column(1).posName).toBe('Pos.2');
+    expect(restored.column(1).annotation).toBe('second');
+  });
+
+  it('rejects a position name that is not one identifier token, naming its location', () => {
+    const source = new MatrixData();
+    source.appendColumn('Inlet temp', [1, 2]);
+    store().addMatrixCard([{ name: 'bad.csv', matrix: source }]);
+    const snapshot = store().toSnapshot();
+    store().reset();
+    expect(() => store().loadSnapshot(snapshot)).toThrow(
+      /matrix #\d+ "bad\.csv", column 1: position name "Inlet temp" is not a single identifier token/,
+    );
+  });
+
   it('persists categorical label dictionaries alongside numeric codes', () => {
     const source = new MatrixData();
     source.appendColumn('Pos.1', [0, 1, 0]);
@@ -1104,7 +1145,11 @@ function stubBackend(opts: {
   resultRows?: number;
   createState?: 'done' | 'dirty' | 'error';
   error?: { code: string; params?: Record<string, unknown> };
+  /** Make the result-window request fail with this structured code. */
+  windowError?: string;
   failAll?: boolean;
+  /** Process identity advertised by /hello; absent keeps the old, undetectable behavior. */
+  bootId?: string;
   /** Override the advertised capabilities (to test version negotiation). */
   capabilities?: string[];
   /** Delay the matrix upload so a card can be created while registration is in flight. */
@@ -1144,6 +1189,7 @@ function stubBackend(opts: {
       return json({
         protocol: 1,
         build: 'test',
+        ...(opts.bootId !== undefined ? { bootId: opts.bootId } : {}),
         capabilities: opts.capabilities ?? ['expr.v1', 'matrix.v1', 'signature.v1', 'card.v2'],
         limits: { maxWindowRows: 5000 },
       });
@@ -1178,6 +1224,7 @@ function stubBackend(opts: {
       return json({ deleted: Number(url.split('/').pop()) });
     }
     if (url.includes('/window')) {
+      if (opts.windowError) return err(opts.windowError, {});
       if (opts.resultRows !== undefined) {
         const query = new URL(url, 'http://x').searchParams;
         const start = Number(query.get('start') ?? 0);
@@ -1299,6 +1346,37 @@ describe('formula-card compute authority (stage 3)', () => {
       // It really hit the documented window route, not a local evaluation.
       expect(stub.calls.some((c) => c.url.includes('/window'))).toBe(true);
     } finally {
+      stub.restore();
+    }
+  });
+
+  it('splits a non-Pos result label at the first space', async () => {
+    const stub = stubBackend({ nodeResult: [[2, 4, 6]], nodeNames: ['Inlet temp'] });
+    try {
+      const srcId = await loadSource([[1], [2], [3]], ['A']);
+      const fId = store().addFormulaCard(srcId)!;
+      await flush();
+      const card = store().cards.find((c) => c.id === fId) as FunctionCardModel;
+      const resultMatrix = store().matrices.get(card.displayMatrixId)!;
+      expect(resultMatrix.column(0).posName).toBe('Inlet');
+      expect(resultMatrix.column(0).annotation).toBe('temp');
+    } finally {
+      stub.restore();
+    }
+  });
+
+  it('shows a generic error when the UI sends a malformed result query', async () => {
+    const stub = stubBackend({ windowError: 'invalidQuery' });
+    const before = store().locale;
+    try {
+      store().setLocale('en');
+      const srcId = await loadSource([[1], [2], [3]], ['A']);
+      store().addFormulaCard(srcId);
+      await flush();
+      expect(store().toast?.kind).toBe('error');
+      expect(store().toast?.message).toContain('An unexpected error occurred');
+    } finally {
+      store().setLocale(before);
       stub.restore();
     }
   });
@@ -1722,6 +1800,99 @@ describe('backend capability gate', () => {
       // connectBackend arms the long-poll; a test must not leave it running.
       store().stopBackendEventLoop();
       stub.restore();
+    }
+  });
+
+  it('does not stop when the same backend process answers again', async () => {
+    const stub = stubBackend({ bootId: 'boot-same' });
+    try {
+      await store().connectBackend();
+      expect(store().backend.state).toBe('online');
+      await store().connectBackend();
+      expect(store().backend.state).toBe('online');
+    } finally {
+      store().stopBackendEventLoop();
+      stub.restore();
+      store().reset();
+      useWorkspace.setState({ backend: { state: 'unknown' } });
+    }
+  });
+
+  it('stops on a new backend boot id instead of silently rebinding the workspace', async () => {
+    const first = stubBackend({ bootId: 'boot-one' });
+    await store().connectBackend();
+    expect(store().backend.state).toBe('online');
+    first.restore();
+    const second = stubBackend({ bootId: 'boot-two' });
+    try {
+      await store().connectBackend();
+      expect(store().backend.state).toBe('restarted');
+      // The terminal state must not be undone by a later manual/via-banner handshake.
+      await store().connectBackend();
+      expect(store().backend.state).toBe('restarted');
+    } finally {
+      store().stopBackendEventLoop();
+      second.restore();
+      store().reset();
+      useWorkspace.setState({ backend: { state: 'unknown' } });
+    }
+  });
+
+  it('polls the boot id and stops the page when the process changed', async () => {
+    const first = stubBackend({ bootId: 'boot-poll-one' });
+    await store().connectBackend();
+    expect(store().backend.state).toBe('online');
+    first.restore();
+    const second = stubBackend({ bootId: 'boot-poll-two' });
+    try {
+      await store().pollBackendSession();
+      expect(store().backend.state).toBe('restarted');
+    } finally {
+      store().stopBackendEventLoop();
+      second.restore();
+      store().reset();
+      useWorkspace.setState({ backend: { state: 'unknown' } });
+    }
+  });
+
+  it('does not bind to a process from a poll before the first handshake', async () => {
+    store().reset();
+    useWorkspace.setState({ backend: { state: 'unknown' } });
+    const first = stubBackend({ bootId: 'boot-poll-before-connect' });
+    await store().pollBackendSession();
+    first.restore();
+    const second = stubBackend({ bootId: 'boot-real-session' });
+    try {
+      expect(store().backend.state).toBe('unknown');
+      await store().connectBackend();
+      expect(store().backend.state).toBe('online');
+    } finally {
+      store().stopBackendEventLoop();
+      second.restore();
+      store().reset();
+      useWorkspace.setState({ backend: { state: 'unknown' } });
+    }
+  });
+
+  it('does not record a boot id from a handshake it cannot use', async () => {
+    store().reset();
+    useWorkspace.setState({ backend: { state: 'unknown' } });
+    const refused = stubBackend({
+      bootId: 'boot-refused',
+      capabilities: ['expr.v1', 'matrix.v1'],
+    });
+    await store().connectBackend();
+    refused.restore();
+    const accepted = stubBackend({ bootId: 'boot-accepted' });
+    try {
+      expect(store().backend.state).toBe('mismatch');
+      await store().connectBackend();
+      expect(store().backend.state).toBe('online');
+    } finally {
+      store().stopBackendEventLoop();
+      accepted.restore();
+      store().reset();
+      useWorkspace.setState({ backend: { state: 'unknown' } });
     }
   });
 });

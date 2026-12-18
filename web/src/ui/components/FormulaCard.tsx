@@ -48,7 +48,12 @@ import {
 } from './ContextMenu.tsx';
 import { HoverHelp, useHoverHelp } from './HoverHelp.tsx';
 import { SummaryPanel } from './SummaryPanel.tsx';
-import { ROW_HEADER_WIDTH, VirtualTable, type ColumnUnitChip } from './VirtualTable.tsx';
+import {
+  ROW_HEADER_WIDTH,
+  VirtualTable,
+  type ColumnConversionMark,
+  type ColumnUnitChip,
+} from './VirtualTable.tsx';
 import { hasBackendCapability } from '../workspaceStore.ts';
 import { renderMathPreview } from '../mathPreview.ts';
 
@@ -634,6 +639,33 @@ export function FormulaCard({
   };
 
   /**
+   * Source mark for a result column that used at least one automatic unit conversion.
+   *
+   * The node carries the report for as long as it carries the result, so every recompute
+   * replaces it (a run with no conversion clears the mark) and a create/read response can
+   * supply it before the browser knows the node id.
+   */
+  const resultConversionMark = (index: number): ColumnConversionMark | null => {
+    if (!expressionShaped) return null;
+    const conversions = (card.node?.unitConversions ?? []).filter(
+      (conversion) => conversion.formula === index,
+    );
+    if (conversions.length === 0) return null;
+    return {
+      label: t('unit.conversion.marker'),
+      title: conversions
+        .map((conversion) =>
+          t('unit.conversion.detail', {
+            from: conversion.from,
+            to: conversion.to,
+            factor: String(conversion.factor),
+          }),
+        )
+        .join('\n'),
+    };
+  };
+
+  /**
    * Clicking a result header's unit chip overrides the derived unit.
    *
    * This is the same assertion as the per-entry picker (`params.formulas[i].unit`), anchored
@@ -1009,6 +1041,7 @@ export function FormulaCard({
                     columnLabel={relationStatName}
                     columnTitle={relationColumnTitle}
                     columnUnit={expressionShaped ? resultUnitChip : undefined}
+                    columnConversion={expressionShaped ? resultConversionMark : undefined}
                     // A recognized chip is otherwise display-only; here it is the override.
                     onUnitChipClick={(column) => setResultUnitPick(column)}
                     onHeaderContextMenu={(event, column) => {
