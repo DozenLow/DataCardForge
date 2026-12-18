@@ -38,7 +38,9 @@ import {
   histogram,
   kernelDensity,
   linearRegression,
+  max,
   mean,
+  min,
   outliers,
   stdDev,
 } from '../core/stats.ts';
@@ -604,8 +606,8 @@ function fitOverlay(
   if (!fit) return null;
 
   const xs = clean.map((point) => point.x);
-  const xMin = Math.min(...xs);
-  const xMax = Math.max(...xs);
+  const xMin = min(xs);
+  const xMax = max(xs);
   const color = lineColor(index);
 
   const steps = 32;
@@ -1481,8 +1483,8 @@ export function computeBounds(context: BuildContext): AxisBounds {
     for (const source of config.sources) {
       const values = finite(source.raw);
       if (values.length === 0) continue;
-      lo = Math.min(lo, Math.min(...values));
-      hi = Math.max(hi, Math.max(...values));
+      lo = Math.min(lo, min(values));
+      hi = Math.max(hi, max(values));
     }
     if (!Number.isFinite(lo) || !Number.isFinite(hi)) return {};
     const pad = (hi - lo || Math.abs(hi) || 1) * 0.08;
@@ -1514,8 +1516,8 @@ export function computeBounds(context: BuildContext): AxisBounds {
     for (const source of config.sources) {
       const values = finite(source.raw);
       if (values.length === 0) continue;
-      lo = Math.min(lo, Math.min(...values));
-      hi = Math.max(hi, Math.max(...values));
+      lo = Math.min(lo, min(values));
+      hi = Math.max(hi, max(values));
     }
     if (!Number.isFinite(lo) || !Number.isFinite(hi)) return {};
     const pad = (hi - lo || Math.abs(hi) || 1) * 0.06;

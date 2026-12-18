@@ -881,6 +881,20 @@ describe('buildOption axis selection', () => {
     expect(scatter.data.length).toBeGreaterThan(1_000);
   });
 
+  it('handles 130k-point scatter fits and violin/boxplot bounds without argument spread', () => {
+    const big = Array.from({ length: 130_000 }, (_, i) => i);
+    const series = buildSeries(context('scatter', [source('X', big), source('Y', big, 1)]));
+    expect(series.some((entry) => entry.type === 'line' && String(entry.name).includes('fit y='))).toBe(true);
+
+    for (const type of ['violin', 'boxplot'] as const) {
+      const bounds = computeBounds(context(type, [source('A', big)]));
+      expect(Number.isFinite(bounds.yMin)).toBe(true);
+      expect(Number.isFinite(bounds.yMax)).toBe(true);
+      expect(bounds.yMin).toBeLessThan(0);
+      expect(bounds.yMax).toBeGreaterThan(129_999);
+    }
+  });
+
   it('keeps an isolated single-point spike when a large line is thinned', () => {
     const values = Array.from({ length: 40_000 }, () => 0);
     values[23_457] = 10_000;
