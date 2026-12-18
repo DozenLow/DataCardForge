@@ -86,6 +86,7 @@
   - [`1.txt`](sampleData/1.txt) · [`2.txt`](sampleData/2.txt) · [`generate_matrix.py`](sampleData/generate_matrix.py)
 - 🖼 **图**（`diagrams/`）— 所有示意图的 SVG 与交互页，见下节[图](#图diagrams)
 - 📅 **开发日志**（`log/`）— 按日期记录进展（**最新 2026-12-18**）
+  - [2026-12-18 低风险缺陷修复批次](log/2026-12-18-bugfix-batch.md)（图表大列白屏、JSON/数字解析、静态文件上限、CSV 空行、GET 节点字段、取消唤醒、UI 状态清理与导出/工具链；架构级项另列）
   - [2026-12-18 独立复核续轮](log/2026-12-18-followup.md)（DeepSeek/Qwen/Mai Code + n2 盲测：方括号歧义/守卫合并、Export All Charts、成对图 Y 轴单位、DCM2 名称校验、CSS 行距；框架质疑只记录）
   - [2026-12-17 正确性批次](log/2026-12-17-correctness-batch.md)（分类列/单位/拟合标注/缩放/表滚动/导出图例 + 人物复测修正；待重启部署）
   - [2026-12-17 独立跨模型验证](log/2026-12-17-independent-verification.md)（DeepSeek/Qwen/Mai Code 审计与黑盒 QA + e4 画像：单位折叠/括号冲突/r/min、导出图例选择保留与 CJK 宽度、组合拟合标注、Summary 重复列、粘性角头、工具栏换行；待重启部署）
