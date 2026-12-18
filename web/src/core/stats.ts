@@ -346,12 +346,20 @@ export function pearson(xs: readonly number[], ys: readonly number[]): number {
   const fit = linearRegression(xs, ys);
   if (!fit) return NaN;
 
-  // A zero slope estimate can also mean "no spread in x"; check the inputs directly so
-  // a genuinely uncorrelated pair still reports 0 rather than NaN.
-  const xFinite = finite(xs);
-  const yFinite = finite(ys);
-  if (xFinite.length < 2 || yFinite.length < 2) return NaN;
-  if (stdDev(xFinite) === 0 || stdDev(yFinite) === 0) return NaN;
+  // A zero slope estimate can also mean "no spread in x"; check the *paired* samples so
+  // a constant subset is not mistaken for uncorrelated data merely because a value outside
+  // the pairs was finite.
+  const pairedX: number[] = [];
+  const pairedY: number[] = [];
+  const length = Math.min(xs.length, ys.length);
+  for (let i = 0; i < length; ++i) {
+    if (Number.isFinite(xs[i]) && Number.isFinite(ys[i])) {
+      pairedX.push(xs[i]);
+      pairedY.push(ys[i]);
+    }
+  }
+  if (pairedX.length < 2) return NaN;
+  if (stdDev(pairedX) === 0 || stdDev(pairedY) === 0) return NaN;
 
   return fit.r;
 }

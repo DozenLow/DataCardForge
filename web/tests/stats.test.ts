@@ -268,6 +268,11 @@ describe('pearson / correlationMatrix', () => {
   it('returns NaN for a series with no variance', () => {
     expect(pearson([1, 1, 1], [1, 2, 3])).toBeNaN();
   });
+
+  it('returns NaN when the variance disappears only after pairing non-finite samples', () => {
+    expect(pearson([1, 1, 5], [1, 2, NaN])).toBeNaN();
+    expect(pearson([1, 2, NaN], [1, 1, 9])).toBeNaN();
+  });
 });
 
 describe('subsample', () => {
