@@ -37,6 +37,10 @@ void Json::push(Json value) { items_.push_back(std::move(value)); }
 
 namespace {
 
+bool isHexDigit(char c) {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
 struct Parser {
   const std::string& s;
   size_t i = 0;
@@ -80,6 +84,8 @@ bool Parser::parseString(std::string* out) {
         case 't': out->push_back('\t'); break;
         case 'u': {
           if (i + 4 > s.size()) return fail("bad \\u");
+          for (size_t k = 0; k < 4; ++k)
+            if (!isHexDigit(s[i + k])) return fail("bad \\u");
           unsigned cp = std::strtoul(s.substr(i, 4).c_str(), nullptr, 16);
           i += 4;
           // UTF-8 encode the BMP code point. Surrogate pairs are not produced by our

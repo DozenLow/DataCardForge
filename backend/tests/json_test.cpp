@@ -107,6 +107,20 @@ int main() {
   expectParseFail("NaN");
   expectParseFail("Infinity");
   expectParseFail("-Infinity");
+  // \u must be followed by exactly four hex digits; the old strtoul path accepted signs,
+  // spaces and arbitrary non-hex suffixes and silently produced a different code point.
+  expectParseFail("\"\\uZZZZ\"");
+  expectParseFail("\"\\u12G4\"");
+  expectParseFail("\"\\u+123\"");
+  expectParseFail("\"\\u-123\"");
+  expectParseFail("\"\\u12\"");
+  expectParseFail("\"\\u12 3\"");
+  {
+    Json j;
+    std::string err;
+    CHECK(Json::parse("\"\\u0041\"", &j, &err));
+    CHECK(j.isString() && j.asString() == "A");
+  }
   // The grammar must hold inside containers too, not just at the top level.
   expectParseFail("[01]");
   expectParseFail("[+1]");
