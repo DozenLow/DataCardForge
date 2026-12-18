@@ -10,6 +10,10 @@
 A lightweight **data matrix batch-processing workbench** for industrial / scientific scenarios:
 drop a measurement file, get a card you can plot, transform and chain.
 
+> ⚠️ **`0.2` may change the workflow substantially**: this project was originally conceived with an
+> overly simple model of the work it needs to support. The next `0.2` release may noticeably change
+> the interaction logic and current workflows, so do not treat them as stable contracts yet.
+
 > ⚠️ **Early experimental project** (as of October 2026): you can try the features and test workflows,
 > but it is **not recommended** for production use or formal scientific research.
 
