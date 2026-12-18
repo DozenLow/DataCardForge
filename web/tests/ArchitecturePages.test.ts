@@ -103,6 +103,16 @@ describe('architecturePages dev middleware', () => {
     expect(res.body ?? '').not.toContain('secret');
   });
 
+  it('refuses a sibling whose name shares the pages directory prefix', async () => {
+    const sibling = path.join(root, 'pages-evil');
+    mkdirSync(sibling);
+    writeFileSync(path.join(sibling, 'leak.html'), '<html>leak</html>');
+    const handler = middlewareOf(architecturePages({ pagesDir, hub }));
+    const res = await invoke(handler, '/architecture/../pages-evil/leak.html');
+    expect(res.status).toBe(404);
+    expect(res.body ?? '').not.toContain('leak');
+  });
+
   it('answers 404 (never the SPA shell) when the generated set is absent', async () => {
     const handler = middlewareOf(architecturePages({ pagesDir: path.join(root, 'missing'), hub }));
     const res = await invoke(handler, '/architecture/');

@@ -98,7 +98,10 @@ export function architecturePages(opts: ArchitecturePagesOptions = {}): Plugin {
           return res.end('not found');
         }
         const target = rest === '' ? hub : path.join(pagesDir, rest);
-        if (!target.startsWith(pagesDir) && target !== hub) {
+        // A prefix check needs a path boundary: `/pages-evil/x` starts with `/pages` but is
+        // outside the directory. The hub lives outside pagesDir and is its own exception.
+        const insidePages = target === pagesDir || target.startsWith(pagesDir + path.sep);
+        if (!insidePages && target !== hub) {
           res.statusCode = 404;
           return res.end('not found');
         }
