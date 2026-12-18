@@ -121,6 +121,10 @@ function encodeValue(v) {
   if (Number.isNaN(v)) return 'NaN';
   if (v === Infinity) return 'Infinity';
   if (v === -Infinity) return '-Infinity';
+  // JSON cannot carry the sign of zero. The C++ side receives 0 either way, while the
+  // in-memory TS side keeps -0, so a generated -0 would compare different inputs and report
+  // a bogus divergence (e.g. x/-0 = +Inf vs x/+0 = -Inf). Normalize at generation time.
+  if (Object.is(v, -0)) return 0;
   return v;
 }
 
