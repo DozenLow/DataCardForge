@@ -16,7 +16,7 @@
  * rendered inside the card), so a submenu is just a second `Popup` anchored to the right of
  * its parent entry.
  */
-import { useRef, useState } from 'react';
+import { createContext, useContext, useId, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 
 import {
@@ -38,13 +38,23 @@ interface ContextMenuProps {
   children: ReactNode;
 }
 
+interface SubmenuControl {
+  openId: string | null;
+  setOpenId: (id: string | null) => void;
+}
+
+const SubmenuContext = createContext<SubmenuControl | null>(null);
+
 /** A titled right-click menu. Nothing else: behaviour, clamping and dismissal are `Popup`'s. */
 export function ContextMenu({ x, y, title, onDismiss, children }: ContextMenuProps): ReactElement {
+  const [openId, setOpenId] = useState<string | null>(null);
   return (
-    <Popup x={x} y={y} className="context-menu context-menu--list" onDismiss={onDismiss}>
-      {title === undefined ? null : <div className="context-menu__title">{title}</div>}
-      {children}
-    </Popup>
+    <SubmenuContext.Provider value={{ openId, setOpenId }}>
+      <Popup x={x} y={y} className="context-menu context-menu--list" onDismiss={onDismiss}>
+        {title === undefined ? null : <div className="context-menu__title">{title}</div>}
+        {children}
+      </Popup>
+    </SubmenuContext.Provider>
   );
 }
 
@@ -93,18 +103,28 @@ interface ContextMenuSubProps {
  * clicking it would collapse the menu the user just found.
  */
 export function ContextMenuSub({ label, title, children }: ContextMenuSubProps): ReactElement {
+  const id = useId();
+  const control = useContext(SubmenuContext);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
   /** Anchor of the open submenu, in viewport coordinates; `null` = closed. */
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
   const hoverOpened = useRef(false);
-  const open = anchor !== null;
+  // Inside a ContextMenu the parent owns which submenu is open, so hovering a second one
+  // closes the first. A standalone submenu still works from its local anchor.
+  const open = control ? control.openId === id : anchor !== null;
+  const setOpen = (next: boolean) => {
+    if (control) control.setOpenId(next ? id : null);
+    else setAnchor(next ? anchor : null);
+  };
 
   // Anchor on the entry's RIGHT edge: the submenu is a child list of this row, and opening
   // over the parent would hide the entry the user is pointing at. `Popup` clamps the result
   // to the viewport, so a menu near the right edge flips back into view on its own.
   const openAt = () => {
     const rect = anchorRef.current?.getBoundingClientRect();
-    setAnchor({ x: (rect?.right ?? 0) + 4, y: rect?.top ?? 0 });
+    const next = { x: (rect?.right ?? 0) + 4, y: rect?.top ?? 0 };
+    setAnchor(next);
+    control?.setOpenId(id);
   };
 
   return (
@@ -125,7 +145,7 @@ export function ContextMenuSub({ label, title, children }: ContextMenuSubProps):
           const wasHoverOpened = hoverOpened.current;
           hoverOpened.current = false;
           if (!open) openAt();
-          else if (!wasHoverOpened) setAnchor(null);
+          else if (!wasHoverOpened) setOpen(false);
         }}
       >
         {label}
@@ -133,12 +153,12 @@ export function ContextMenuSub({ label, title, children }: ContextMenuSubProps):
           ▸
         </span>
       </button>
-      {anchor ? (
+      {open ? (
         <Popup
-          x={anchor.x}
-          y={anchor.y}
+          x={anchor?.x ?? 0}
+          y={anchor?.y ?? 0}
           className="context-menu context-menu--list"
-          onDismiss={() => setAnchor(null)}
+          onDismiss={() => setOpen(false)}
         >
           {children}
         </Popup>

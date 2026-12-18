@@ -217,6 +217,35 @@ describe('ContextMenuSub', () => {
     expect(menus()).toHaveLength(2);
     expect(itemsIn(menus()[1])[0].textContent).toBe('折线图');
   });
+
+  it('closes the previous submenu when another first-level entry opens', async () => {
+    await mount(
+      <ContextMenu x={12} y={16} title="Pos.1" onDismiss={() => {}}>
+        <ContextMenuSub label="绘制图表">
+          <ContextMenuItem onClick={() => {}}>折线图</ContextMenuItem>
+        </ContextMenuSub>
+        <ContextMenuSub label="添加到已有图表">
+          <ContextMenuItem onClick={() => {}}>图表 A</ContextMenuItem>
+        </ContextMenuSub>
+      </ContextMenu>,
+    );
+    const toggles = [...document.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')];
+    expect(toggles).toHaveLength(2);
+
+    await act(async () => {
+      toggles[0].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    await flush();
+    expect(menus()).toHaveLength(2);
+    expect(toggles.map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+
+    await act(async () => {
+      toggles[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    await flush();
+    expect(menus()).toHaveLength(2);
+    expect(toggles.map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+  });
 });
 
 describe('ChartTypeItems', () => {
