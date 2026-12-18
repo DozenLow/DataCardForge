@@ -211,10 +211,15 @@ for (const c of cases) {
     if (ts.code !== cpp.code) why = `code: ts=${ts.code} cpp=${cpp.code}`;
     else if (ts.position !== undefined && cpp.position !== undefined && ts.position !== cpp.position)
       why = `position: ts=${ts.position} cpp=${cpp.position} (code ${ts.code})`;
-    else if (cpp.params && ts.params) {
-      for (const k of Object.keys(ts.params)) {
-        if (cpp.params[k] !== undefined && String(cpp.params[k]) !== String(ts.params[k])) {
-          why = `params.${k}: ts=${ts.params[k]} cpp=${cpp.params[k]}`;
+    else if (cpp.params || ts.params) {
+      // Compare the union: a key present on only one side is itself a structured difference,
+      // not a reason to skip the whole params comparison when one side omits the object.
+      const cppParams = cpp.params ?? {};
+      const tsParams = ts.params ?? {};
+      for (const k of new Set([...Object.keys(cppParams), ...Object.keys(tsParams)])) {
+        if ((cppParams[k] === undefined) !== (tsParams[k] === undefined) ||
+            (cppParams[k] !== undefined && String(cppParams[k]) !== String(tsParams[k]))) {
+          why = `params.${k}: ts=${tsParams[k]} cpp=${cppParams[k]}`;
           break;
         }
       }
