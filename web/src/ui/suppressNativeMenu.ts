@@ -49,6 +49,9 @@ import {
 
 const LISTENER_SLOT = Symbol.for('datacardforge.suppressNativeMenu.listener');
 
+/** Installs of this module instance that are still live, per window. */
+const installCounts = new WeakMap<Window, number>();
+
 /** Only `capture` affects listener identity matching; the flag is the whole registration. */
 const LISTENER_OPTIONS = { capture: true } as const;
 
@@ -109,17 +112,29 @@ function suppressNativeContextMenu(event: Event): void {
 export function installNativeMenuSuppression(target: Window = window): () => void {
   const host = target as unknown as ListenerHost;
   const previous = host[LISTENER_SLOT];
-  if (typeof previous === 'function') {
+  const sameListener = previous === suppressNativeContextMenu;
+  if (typeof previous === 'function' && !sameListener) {
     target.removeEventListener('contextmenu', previous as InstalledListener, LISTENER_OPTIONS);
   }
-  target.addEventListener('contextmenu', suppressNativeContextMenu, LISTENER_OPTIONS);
-  host[LISTENER_SLOT] = suppressNativeContextMenu;
+  if (sameListener) {
+    installCounts.set(target, (installCounts.get(target) ?? 1) + 1);
+  } else {
+    target.addEventListener('contextmenu', suppressNativeContextMenu, LISTENER_OPTIONS);
+    host[LISTENER_SLOT] = suppressNativeContextMenu;
+    installCounts.set(target, 1);
+  }
 
   return () => {
     // A later install may already have replaced this listener; then there is nothing of ours
     // left to remove, and removing anyway would tear out the newer registration.
     if (host[LISTENER_SLOT] !== suppressNativeContextMenu) return;
+    const remaining = (installCounts.get(target) ?? 1) - 1;
+    if (remaining > 0) {
+      installCounts.set(target, remaining);
+      return;
+    }
     target.removeEventListener('contextmenu', suppressNativeContextMenu, LISTENER_OPTIONS);
     Reflect.deleteProperty(host, LISTENER_SLOT);
+    installCounts.delete(target);
   };
 }

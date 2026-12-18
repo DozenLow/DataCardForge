@@ -228,6 +228,19 @@ describe('native menu suppression', () => {
     const cell = host.querySelector('#cell') as HTMLElement;
     expect(rightClick(cell).defaultPrevented).toBe(true);
   });
+
+  it('keeps the listener until every same-instance install is released', () => {
+    const first = install();
+    const second = install();
+    const host = surface('<span id="cell">cell</span>');
+    const cell = host.querySelector('#cell') as HTMLElement;
+
+    expect(rightClick(cell).defaultPrevented).toBe(true);
+    first();
+    expect(rightClick(cell).defaultPrevented).toBe(true);
+    second();
+    expect(rightClick(cell).defaultPrevented).toBe(false);
+  });
 });
 
 describe('self-rendered menus still open', () => {
