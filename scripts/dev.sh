@@ -6,6 +6,8 @@ set -euo pipefail
 BACKEND_PORT="${1:-37811}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+BACKEND_PID=""
+VITE_PID=""
 
 # A fresh clone has no web/node_modules: `npx vite` would either download a random vite or
 # fail late, after the backend build. Say it plainly instead.
