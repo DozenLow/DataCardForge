@@ -408,6 +408,7 @@ export function validateWorkspaceCards(cards: unknown): asserts cards is CardMod
         if (typeof raw.signatureId !== 'string' || !isInteger(raw.displayMatrixId) || !isRecord(raw.params) ||
           !Array.isArray(raw.outputs) || !raw.outputs.every((output) => isRecord(output) &&
             typeof output.outputId === 'string' &&
+            (output.resultMatrixId === -1 || isId(output.resultMatrixId)) &&
             (output.localMatrixId === undefined || isId(output.localMatrixId)))) return invalid('function definition');
         if (raw.params.formulas != null && (!Array.isArray(raw.params.formulas) ||
           !raw.params.formulas.every((formula) => isRecord(formula) &&

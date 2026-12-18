@@ -190,6 +190,18 @@ describe('migrateWorkspace', () => {
     expect(() => migrateWorkspace(null)).toThrow(WorkspaceFormatError);
   });
 
+  it('refuses formula outputs without a valid resultMatrixId', () => {
+    const v2 = migrateWorkspace(v1Snapshot());
+    const formula = v2.cards.find(isFormulaCard)!;
+    const missing = { ...formula, outputs: [{ outputId: 'result' }] };
+    expect(() => migrateWorkspace({ ...v2, cards: [missing] })).toThrow(WorkspaceFormatError);
+    const notNumber = {
+      ...formula,
+      outputs: [{ ...formula.outputs[0], resultMatrixId: 'not-a-number' }],
+    };
+    expect(() => migrateWorkspace({ ...v2, cards: [notNumber] })).toThrow(WorkspaceFormatError);
+  });
+
   it('is deterministic: the same v1 file yields the same v2 file', () => {
     const a = JSON.stringify(migrateWorkspace(v1Snapshot()));
     const b = JSON.stringify(migrateWorkspace(v1Snapshot()));
