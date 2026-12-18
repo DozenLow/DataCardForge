@@ -79,6 +79,12 @@ class ExprEngine {
   // use advanced functions after an ordinary upgrade.
   static bool advancedMathEnabled();
 
+  // True when `name` is exactly one bare identifier token, i.e. a column position name
+  // that a formula can refer to without brackets. Used at matrix ingestion: a name with
+  // whitespace, a comma/enumeration comma, an operator or a bracket is not a single word
+  // token and would make the display label ambiguous when it is split again.
+  static bool isColumnIdentifier(const std::string& name);
+
   /**
    * The `+`/`-` conversions an `auto` unit policy performs, keyed by the INDEX of the pair in
    * the depth-first walk (the order must be the same on the TypeScript side).

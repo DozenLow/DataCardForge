@@ -221,6 +221,8 @@ void runNodeChecks() {
   if (!node) return;
   check(node->state == NodeState::Done,
         std::string("default policy must stay done, got ") + nodeName(node->state));
+  check(node->unitConversions.items().empty(),
+        "default policy must not retain a conversion report");
 
   Matrix result;
   if (node->resultMatrixIds.empty()) {
@@ -250,6 +252,16 @@ void runNodeChecks() {
     check(autoNode.has_value() && autoNode->state == NodeState::Done,
           "auto policy must leave the card done");
     if (autoNode) {
+      check(autoNode->unitConversions.items().size() == 1,
+            "auto policy must keep the conversion report on the node");
+      if (autoNode->unitConversions.items().size() == 1) {
+        const Json& conversion = autoNode->unitConversions.items()[0];
+        check(conversion.find("from") != nullptr && conversion.find("from")->isString() &&
+                  conversion.find("from")->asString() == "cm" &&
+                  conversion.find("to") != nullptr && conversion.find("to")->isString() &&
+                  conversion.find("to")->asString() == "km",
+              "the retained report must name cm -> km");
+      }
       Matrix autoResult;
       if (autoNode->resultMatrixIds.empty()) {
         check(false, "auto-policy card produced no result matrix");
@@ -266,6 +278,12 @@ void runNodeChecks() {
                   numbersText(autoResult.column(0).data));
       }
     }
+    // A recompute must regenerate the report (not just keep the initial one alive).
+    nodes.onMatrixChanged(sourceId);
+    const auto refreshed = nodes.get(createdAuto.nodeId);
+    check(refreshed.has_value() && refreshed->state == NodeState::Done &&
+              !refreshed->unitConversions.items().empty(),
+          "a recompute must regenerate the auto-conversion report");
     bool autoDependents = false;
     nodes.remove(createdAuto.nodeId, &autoDependents);
   }

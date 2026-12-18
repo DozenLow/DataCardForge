@@ -48,7 +48,10 @@ endif()
 
 # Set PYTHONPATH in this process so the child inherits it as a single value: passing it on
 # the command line would make `;` a list separator on Windows rather than part of the path.
-set(ENV{PYTHONPATH} "${repo_root}/third_party/pylib${path_sep}${repo_root}/backend/runner")
+# `test-pylib` is optional test-only packages (e.g. pandas for the runner's DataFrame path);
+# it never enters the shipped runtime's PYTHONPATH. A missing directory is harmless.
+set(ENV{PYTHONPATH}
+  "${repo_root}/third_party/pylib${path_sep}${repo_root}/third_party/test-pylib${path_sep}${repo_root}/backend/runner")
 
 execute_process(
   COMMAND "${python}" "${repo_root}/backend/tests/py/${SUITE}"

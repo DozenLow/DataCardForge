@@ -127,6 +127,11 @@ struct ComputeNode {
   // or flip `state` — it is published next to the result and dropped whenever the result
   // is (docs/tasks/2026-11-19-units-l1.md §L1b / B1).
   Json warnings = Json::array();
+  // The auto-tier unit conversions that produced these numbers. Same lifetime as
+  // `warnings` (set beside it, cleared with it), but kept on the node because the browser
+  // needs the report when it creates or reads the node: the `done` event alone can outrun
+  // the POST response that teaches the browser which node id it is looking at.
+  Json unitConversions = Json::array();
   // Bumped by every definition change (inputs / formula / params). Evaluation runs
   // unlocked (max-headroom), so it must refuse to publish a result computed from a
   // definition that has since been replaced — that would be exactly the "downstream reads

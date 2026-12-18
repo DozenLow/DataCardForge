@@ -242,6 +242,93 @@ int main() {
   // The reconnect snapshot carries the same resultMatrixIds as POST, plus the signature id
   // for v2 nodes. A client that must re-read state after a dropped stream uses these fields.
   {
+    dctest::Response hello;
+    CHECK(dctest::sendRequest(port, dctest::buildRequest("GET", "/api/hello", ""), &hello));
+    CHECK(hello.status == 200);
+    dc::Json body;
+    CHECK(dc::Json::parse(hello.body, &body, &parseError));
+    const dc::Json* bootId = body.find("bootId");
+    CHECK(bootId != nullptr && bootId->isString() && !bootId->asString().empty());
+    dctest::Response again;
+    CHECK(dctest::sendRequest(port, dctest::buildRequest("GET", "/api/hello", ""), &again));
+    dc::Json second;
+    CHECK(dc::Json::parse(again.body, &second, &parseError));
+    const dc::Json* secondBootId = second.find("bootId");
+    CHECK(secondBootId != nullptr && secondBootId->isString() && bootId != nullptr &&
+          secondBootId->asString() == bootId->asString());
+  }
+  {
+    // A malformed cursor is a rejected request, not a successful empty window that looks
+    // like "the node has no rows".
+    dctest::Response invalid;
+    const std::string path = "/api/nodes/" + std::to_string(created.nodeId) +
+                             "/result?start=abc&count=-5";
+    CHECK(dctest::sendRequest(port, dctest::buildRequest("GET", path, ""), &invalid));
+    CHECK(invalid.status == 400);
+    dc::Json body;
+    CHECK(dc::Json::parse(invalid.body, &body, &parseError));
+    const dc::Json* code = body.find("code");
+    CHECK(code != nullptr && code->isString() && code->asString() == "invalidQuery");
+  }
+  {
+    // Coordinates are addresses: a fractional row must never be truncated into a different
+    // cell. The original row stays untouched.
+    const std::string body =
+        "{\"cells\":[{\"row\":1.5,\"col\":0,\"value\":99}]}";
+    dctest::Response invalid;
+    CHECK(dctest::sendRequest(
+        port,
+        dctest::buildRequest("PATCH", "/api/matrices/" + std::to_string(source), "", body),
+        &invalid));
+    CHECK(invalid.status == 400);
+    dc::Matrix probe;
+    CHECK(store->snapshot(source, &probe));
+    CHECK(probe.columnCount() > 0 && probe.column(0).data.size() > 1 &&
+          probe.column(0).data[1] == 2.0);
+  }
+  {
+    // A display label with a space cannot be a position name; a direct API caller must be
+    // told which column is wrong instead of getting a silently reinterpreted identity.
+    const std::string bad =
+        "{\"name\":\"bad\",\"columns\":[{\"posName\":\"Inlet temp\",\"annotation\":\"\","
+        "\"data\":[1]}]}";
+    dctest::Response rejected;
+    CHECK(dctest::sendRequest(
+        port, dctest::buildRequest("POST", "/api/matrices", "", bad), &rejected));
+    CHECK(rejected.status == 400);
+    dc::Json body;
+    CHECK(dc::Json::parse(rejected.body, &body, &parseError));
+    const dc::Json* code = body.find("code");
+    CHECK(code != nullptr && code->isString() && code->asString() == "invalidColumnName");
+  }
+  {
+    // Unique non-Pos names stay; a case-insensitive collision falls back to Pos.N for the
+    // whole table, with the custom name preserved as the annotation when there was none.
+    const std::string ok =
+        "{\"name\":\"dupes\",\"columns\":["
+        "{\"posName\":\"Inlet\",\"annotation\":\"\",\"data\":[1]},"
+        "{\"posName\":\"inlet\",\"annotation\":\"kept\",\"data\":[2]}]}";
+    dctest::Response accepted;
+    CHECK(dctest::sendRequest(
+        port, dctest::buildRequest("POST", "/api/matrices", "", ok), &accepted));
+    CHECK(accepted.status == 200);
+    dc::Json body;
+    CHECK(dc::Json::parse(accepted.body, &body, &parseError));
+    const dc::Json* matrixId = body.find("matrixId");
+    CHECK(matrixId != nullptr && matrixId->isNumber());
+    if (matrixId != nullptr && matrixId->isNumber()) {
+      dc::Matrix probe;
+      CHECK(store->snapshot(static_cast<int64_t>(matrixId->asNumber()), &probe));
+      CHECK(probe.columnCount() == 2);
+      if (probe.columnCount() == 2) {
+        CHECK(probe.column(0).posName == "Pos.1" &&
+              probe.column(0).annotation == "Inlet");
+        CHECK(probe.column(1).posName == "Pos.2" &&
+              probe.column(1).annotation == "kept");
+      }
+    }
+  }
+  {
     dctest::Response snapshot;
     const std::string path = "/api/nodes/" + std::to_string(created.nodeId);
     CHECK(dctest::sendRequest(port, dctest::buildRequest("GET", path, ""), &snapshot));
@@ -267,6 +354,44 @@ int main() {
     const dc::Json* signature = body.find("signatureId");
     CHECK(signature != nullptr && signature->isString() &&
           signature->asString() == "builtin:summary");
+  }
+  {
+    // The conversion report has to survive the same create/read paths as warnings: the
+    // browser may not know the node id yet when the done event arrives. A formatter bug here
+    // would make the column marker vanish exactly on the create path that races the event.
+    std::vector<dc::Column> unitColumns;
+    unitColumns.push_back(dc::Column{"Pos.1", "height_km", {1.0, 2.0}});
+    unitColumns.push_back(dc::Column{"Pos.2", "height_cm", {150.0, 200.0}});
+    const int64_t unitMatrix = store->insert(dc::Matrix(std::move(unitColumns)));
+    const std::string body =
+        "{\"signatureId\":\"builtin:expression-columns\",\"inputs\":[{\"portId\":\"src\","
+        "\"varName\":\"src\",\"mode\":\"matrix\",\"sourceMatrixId\":" +
+        std::to_string(unitMatrix) +
+        "}],\"params\":{\"unitPolicy\":\"auto\",\"formulas\":[{\"name\":\"out\","
+        "\"expression\":\"src.pos.1 + src.pos.2\"}]}}";
+    dctest::Response created;
+    CHECK(dctest::sendRequest(
+        port, dctest::buildRequest("POST", "/api/nodes", "", body), &created));
+    CHECK(created.status == 200);
+    dc::Json createdBody;
+    CHECK(dc::Json::parse(created.body, &createdBody, &parseError));
+    const dc::Json* nodeId = createdBody.find("nodeId");
+    const dc::Json* conversions = createdBody.find("unitConversions");
+    CHECK(nodeId != nullptr && nodeId->isNumber());
+    CHECK(conversions != nullptr && conversions->isArray() &&
+          !conversions->items().empty());
+    if (nodeId != nullptr && nodeId->isNumber()) {
+      dctest::Response readBack;
+      const std::string path = "/api/nodes/" + std::to_string(
+          static_cast<int64_t>(nodeId->asNumber()));
+      CHECK(dctest::sendRequest(port, dctest::buildRequest("GET", path, ""), &readBack));
+      CHECK(readBack.status == 200);
+      dc::Json readBody;
+      CHECK(dc::Json::parse(readBack.body, &readBody, &parseError));
+      CHECK(readBody.find("unitConversions") != nullptr &&
+            readBody.find("unitConversions")->isArray() &&
+            !readBody.find("unitConversions")->items().empty());
+    }
   }
 
   std::printf("%s: events_stream (%d failures)\n", failures == 0 ? "PASS" : "FAILED", failures);

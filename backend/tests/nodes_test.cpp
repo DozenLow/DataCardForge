@@ -3,6 +3,7 @@
 // Run under ctest alongside the fixture gate.
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include <vector>
 
 #include "expression.h"
@@ -28,7 +29,71 @@ static std::vector<double> columnOf(const MatrixStore& store, int64_t matrixId) 
   return m.column(0).data;
 }
 
+static void testPositionNameRules() {
+  // label()/labelParsed() are inverses for every token-shaped position name; annotations
+  // may contain spaces, and a non-Pos position name no longer drops its annotation.
+  auto roundTrip = [](const char* posName, const char* annotation) {
+    Column c;
+    c.posName = posName;
+    c.annotation = annotation;
+    c.data = {1.0};
+    std::string parsedPos;
+    std::string parsedAnnotation;
+    Matrix::labelParsed(Matrix::label(c), &parsedPos, &parsedAnnotation);
+    return parsedPos == posName && parsedAnnotation == annotation;
+  };
+  CHECK(roundTrip("Pos.1", "temp"));
+  CHECK(roundTrip("Pos.1", "inlet temp"));
+  CHECK(roundTrip("Inlet", "inlet temp"));
+  CHECK(roundTrip("Inlet", ""));
+
+  CHECK(ExprEngine::isColumnIdentifier("Pos.1"));
+  CHECK(ExprEngine::isColumnIdentifier("inlet_temp"));
+  CHECK(ExprEngine::isColumnIdentifier("温度_1"));
+  CHECK(!ExprEngine::isColumnIdentifier("Inlet temp"));
+  CHECK(!ExprEngine::isColumnIdentifier("Pos. 1"));
+  CHECK(!ExprEngine::isColumnIdentifier("a、b"));
+  CHECK(!ExprEngine::isColumnIdentifier("a/b"));
+  CHECK(!ExprEngine::isColumnIdentifier("1abc"));
+  CHECK(!ExprEngine::isColumnIdentifier(""));
+
+  auto checkNames = [](std::vector<Column> columns) {
+    return Matrix::normalizePositionNames(&columns);
+  };
+  {
+    Column a;
+    a.posName = "Inlet";
+    a.annotation = "temp";
+    Column b;
+    b.posName = "Pos.2";
+    b.annotation = "other";
+    const auto check = checkNames({a, b});
+    CHECK(check.ok && !check.renamed);
+  }
+  {
+    Column a;
+    a.posName = "Inlet";
+    Column b;
+    b.posName = "inlet";
+    const auto check = checkNames({a, b});
+    CHECK(check.ok && check.renamed);
+    // The fallback itself is verified through its public effect on another copy.
+    std::vector<Column> columns{a, b};
+    Matrix::normalizePositionNames(&columns);
+    CHECK(columns[0].posName == "Pos.1" && columns[0].annotation == "Inlet");
+    CHECK(columns[1].posName == "Pos.2" && columns[1].annotation == "inlet");
+  }
+  {
+    Column bad;
+    bad.posName = "Inlet temp";
+    const auto check = checkNames({bad});
+    CHECK(!check.ok && check.column == 0 && check.name == "Inlet temp");
+  }
+}
+
 int main() {
+  testPositionNameRules();
+
   MatrixStore store;
   EventBus bus;
   NodeRegistry nodes(&store, &bus);

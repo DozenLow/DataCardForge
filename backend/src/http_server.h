@@ -37,6 +37,12 @@ struct HttpResponse {
   const std::string* binary = nullptr;
 };
 
+// A fresh value per server process. The client compares it across handshakes to tell a
+// still-running backend (a short network hiccup) from a replacement process whose node and
+// matrix state is gone. It is deliberately not the build SHA: rebuilding and restarting the
+// same build must still invalidate the client's live bindings.
+std::string makeServerBootId();
+
 class HttpServer {
  public:
   using Handler = std::function<HttpResponse(const HttpRequest&)>;
@@ -48,7 +54,8 @@ class HttpServer {
         nodes_(nodes),
         bus_(bus),
         webRoot_(std::move(webRoot)),
-        trust_(trust) {}
+        trust_(trust),
+        bootId_(makeServerBootId()) {}
 
   // Blocks forever. Returns false with an error string logged if bind fails.
   bool serve();
@@ -68,6 +75,7 @@ class HttpServer {
   EventBus* bus_;
   std::string webRoot_;                 // empty = API only
   TrustStore* trust_ = nullptr;         // workspace trust records (null = unavailable)
+  std::string bootId_;                  // this process, never this build
   std::function<void()> onReady_;
 };
 

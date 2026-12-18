@@ -1,0 +1,3 @@
+# Optional test-only packages. They are installed into third_party/test-pylib for the
+# Python runner suites; they are never part of the shipped script-card runtime.
+pandas==2.3.3

@@ -1,8 +1,72 @@
 #include "matrix_store.h"
 
 #include <algorithm>
+#include <set>
+
+#include "expression.h"
 
 namespace dc {
+
+namespace {
+
+// The expression engine folds ASCII for column matching; the position-name uniqueness
+// check must fold exactly the same characters or "A" and "a" would create two identities
+// that the engine cannot tell apart.
+std::string asciiFold(const std::string& text) {
+  std::string out = text;
+  for (char& ch : out) {
+    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+  }
+  return out;
+}
+
+bool isStandardPosNumber(const std::string& name) {
+  if (name.size() <= 4 || name.compare(0, 4, "Pos.") != 0) return false;
+  for (size_t i = 4; i < name.size(); ++i) {
+    if (name[i] < '0' || name[i] > '9') return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+PositionNameCheck Matrix::normalizePositionNames(std::vector<Column>* columns) {
+  PositionNameCheck result;
+  if (columns == nullptr) return result;
+  for (size_t c = 0; c < columns->size(); ++c) {
+    const Column& column = (*columns)[c];
+    if (!ExprEngine::isColumnIdentifier(column.posName)) {
+      result.ok = false;
+      result.column = c;
+      result.name = column.posName;
+      return result;
+    }
+  }
+
+  std::set<std::string> seen;
+  bool duplicate = false;
+  for (const Column& column : *columns) {
+    if (!seen.insert(asciiFold(column.posName)).second) {
+      duplicate = true;
+      break;
+    }
+  }
+  if (!duplicate) return result;
+
+  // Ambiguous custom identities cannot be resolved by picking a winner: whichever column
+  // kept the spelling would still make downstream references a guess. Positional names are
+  // always unique, so the whole table returns to them.
+  result.renamed = true;
+  for (size_t c = 0; c < columns->size(); ++c) {
+    Column& column = (*columns)[c];
+    const std::string previous = column.posName;
+    column.posName = "Pos." + std::to_string(c + 1);
+    if (column.annotation.empty() && !isStandardPosNumber(previous)) {
+      column.annotation = previous;
+    }
+  }
+  return result;
+}
 
 int64_t MatrixStore::insert(Matrix m) {
   std::lock_guard<std::mutex> lock(mu_);

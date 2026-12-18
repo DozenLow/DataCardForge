@@ -1832,6 +1832,10 @@ std::vector<std::string> keysForColumn(const std::string& label) {
     if (space != std::string::npos && space + 1 < lower.size())
       keys.push_back(lower.substr(space + 1));  // bare annotation
   } else if (space != std::string::npos && space + 1 < lower.size()) {
+    // A non-Pos position name is a named identity too: allow the bare name as well as the
+    // annotation. Without this a column "Inlet temp" could only be reached as "temp", so
+    // permitting custom position names would have been cosmetic.
+    keys.push_back(lower.substr(0, space));
     keys.push_back(lower.substr(space + 1));
   }
   return keys;
@@ -1974,6 +1978,18 @@ void applyAutoConvert(const NodePtr& node, const ExprEngine::AutoConvertContext&
 bool ExprEngine::advancedMathEnabled() {
   const char* value = std::getenv("DC_ADVANCED_MATH");
   return value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
+}
+
+bool ExprEngine::isColumnIdentifier(const std::string& name) {
+  if (name.empty()) return false;
+  try {
+    const std::vector<Token> tokens = tokenize(name);
+    // One identifier plus EOF, and no whitespace or bracket rewriting in the spelling.
+    return tokens.size() == 2 && tokens[0].type == Tok::Ident && !tokens[0].quoted &&
+           tokens[0].value == name;
+  } catch (const ExpressionError&) {
+    return false;
+  }
 }
 
 std::vector<double> ExprEngine::evaluate(const std::string& expression,

@@ -31,6 +31,16 @@ struct CellPatch {
   double value = 0;
 };
 
+/** Outcome of enforcing the position-name rule on a table's columns. */
+struct PositionNameCheck {
+  bool ok = true;
+  /** 0-based column whose name is not a single identifier token; valid only when !ok. */
+  size_t column = 0;
+  std::string name;
+  /** True when the table had duplicate position names and every column was renumbered. */
+  bool renamed = false;
+};
+
 class Matrix {
  public:
   Matrix() = default;
@@ -60,10 +70,13 @@ class Matrix {
     return c.annotation.empty() ? c.posName : c.posName + " " + c.annotation;
   }
 
-  // Inverse of label(): "Pos.1 temp" → posName="Pos.1", annotation="temp".
+  // Inverse of label(), for any valid position name: "Pos.1 temp" → "Pos.1" + "temp" and
+  // "Inlet temp" → "Inlet" + "temp". Position names are single tokens (enforced at matrix
+  // ingestion), so the first space is always the field boundary; the old "Pos."-only guard
+  // silently destroyed every annotation on a non-Pos position name.
   static void labelParsed(const std::string& label, std::string* posName, std::string* annotation) {
     const size_t space = label.find(' ');
-    if (space != std::string::npos && label.compare(0, 4, "Pos.") == 0) {
+    if (space != std::string::npos) {
       *posName = label.substr(0, space);
       *annotation = label.substr(space + 1);
     } else {
@@ -71,6 +84,20 @@ class Matrix {
       annotation->clear();
     }
   }
+
+  /**
+   * Enforce the column-identity rule at a table boundary.
+   *
+   * A position name must be exactly one bare identifier token (the expression grammar's
+   * identifier; spaces, tabs, 、 commas, operators and brackets are not part of one). A
+   * non-token is an error — silently splitting it would invent a different column.
+   *
+   * Non-`Pos.` names are accepted when they are unique (case-insensitively). If any two
+   * columns would share a position name, the whole table falls back to `Pos.1..Pos.N` so
+   * every column still has a unique identity; annotations are kept, and a discarded
+   * custom name becomes the annotation when the column had none.
+   */
+  static PositionNameCheck normalizePositionNames(std::vector<Column>* columns);
 
  private:
   std::vector<Column> columns_;

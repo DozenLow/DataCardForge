@@ -61,6 +61,13 @@ jobs:
       - name: Provision required Python runtime
         uses: ./.github/actions/python-runtime
 
+      - name: Install test-only Python packages
+        run: |
+          third_party/pyruntime/bin/python3 -m pip install \
+            --disable-pip-version-check --no-input \
+            --target third_party/test-pylib \
+            -r backend/tests/py/requirements-test.txt
+
       - name: Configure & build backend
         run: |
           cmake -S backend -B backend/build -G Ninja

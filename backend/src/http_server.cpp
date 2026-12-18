@@ -41,6 +41,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <random>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -50,6 +52,14 @@
 #include "accuracy.h"
 
 namespace dc {
+
+std::string makeServerBootId() {
+  const auto now = std::chrono::system_clock::now().time_since_epoch();
+  const long long ticks =
+      static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
+  std::random_device random;
+  return std::to_string(ticks) + "-" + std::to_string(random());
+}
 
 namespace {
 
@@ -120,6 +130,19 @@ int64_t parseId(const std::string& s) {
   const auto res = std::from_chars(s.data(), s.data() + s.size(), value, 10);
   if (res.ec != std::errc() || res.ptr != s.data() + s.size()) return -1;
   return static_cast<int64_t>(value);
+}
+
+// Query values have always accepted "absent" as a documented default. An explicit but
+// malformed value is not the same thing: silently turning `start=abc` into 0 makes a bad
+// request look like a successful empty window. Callers reject a false return with
+// invalidQuery and the parameter name.
+bool parseStrictInt64(const std::string& s, int64_t* out) {
+  if (s.empty()) return false;
+  long long value = 0;
+  const auto res = std::from_chars(s.data(), s.data() + s.size(), value, 10);
+  if (res.ec != std::errc() || res.ptr != s.data() + s.size()) return false;
+  *out = static_cast<int64_t>(value);
+  return true;
 }
 
 HttpResponse jsonError(int status, const std::string& code, Json params = Json::object()) {
@@ -878,9 +901,13 @@ std::string encodeMatrixFrame(const std::vector<std::vector<double>>& columns,
 // ── routing ────────────────────────────────────────────────────────────
 
 HttpResponse HttpServer::route(const HttpRequest& req) {
-  auto qint = [&](const char* key, int64_t fallback) {
-    auto it = req.query.find(key);
-    return it == req.query.end() ? fallback : parseId(it->second);
+  auto queryInt = [&](const char* key, int64_t fallback, int64_t* out) {
+    const auto it = req.query.find(key);
+    if (it == req.query.end()) {
+      *out = fallback;
+      return true;
+    }
+    return parseStrictInt64(it->second, out);
   };
 
   if (req.path == "/api/hello") {
@@ -901,6 +928,7 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
     Json limits = Json::object({{"maxWindowRows", Json(5000)}});
     return jsonOk(Json::object({{"protocol", Json(1)},
                                 {"build", Json(std::string(DC_BUILD_SHA))},
+                                {"bootId", Json(bootId_)},
                                 {"capabilities", std::move(caps)},
                                 {"limits", std::move(limits)}}));
   }
@@ -1024,6 +1052,12 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
       else if (col.data.size() != rows) return jsonError(400, "shapeMismatch");
       columns.push_back(std::move(col));
     }
+    const PositionNameCheck names = Matrix::normalizePositionNames(&columns);
+    if (!names.ok) {
+      return jsonError(400, "invalidColumnName",
+                       Json::object({{"column", Json(static_cast<int64_t>(names.column + 1))},
+                                     {"name", Json(names.name)}}));
+    }
     Matrix m(std::move(columns));
     if (parsed["name"].isString()) m.name = parsed["name"].asString();
     int64_t id = store_->insert(std::move(m));
@@ -1072,11 +1106,15 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
     });
     if (!found)
       return jsonError(404, "unknownMatrix", Json::object({{"matrixId", Json(matrixId)}}));
-    const int64_t start = qint("start", 0);
-    int64_t count = qint("count", 500);
-    count = std::min<int64_t>(std::max<int64_t>(0, count), 5000);
+    int64_t start = 0;
+    int64_t count = 500;
+    if (!queryInt("start", 0, &start) || start < 0)
+      return jsonError(400, "invalidQuery", Json::object({{"parameter", Json("start")}}));
+    if (!queryInt("count", 500, &count) || count < 0)
+      return jsonError(400, "invalidQuery", Json::object({{"parameter", Json("count")}}));
+    count = std::min<int64_t>(count, 5000);
     std::vector<std::vector<double>> window;
-    const size_t rows = store_->window(matrixId, static_cast<size_t>(std::max<int64_t>(0, start)),
+    const size_t rows = store_->window(matrixId, static_cast<size_t>(start),
                                        static_cast<size_t>(count), &window);
     HttpResponse res;
     res.status = 200;
@@ -1101,6 +1139,13 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
       const double row = cj["row"].asNumber();
       const double col = cj["col"].asNumber();
       if (row < 0 || col < 0) return jsonError(400, "shapeMismatch");
+      // Coordinates are addresses, not measurements: truncating 1.9 to 1 silently edits a
+      // different cell. Require an integer-valued finite number instead of guessing.
+      if (!std::isfinite(row) || !std::isfinite(col) || row != std::floor(row) ||
+          col != std::floor(col) ||
+          row >= static_cast<double>(std::numeric_limits<size_t>::max()) ||
+          col >= static_cast<double>(std::numeric_limits<size_t>::max()))
+        return jsonError(400, "shapeMismatch");
       bool ok = false;
       const double value = cellValue(cj["value"], &ok);
       if (!ok) return jsonError(400, "unexpectedToken", Json::object({{"detail", Json("bad cell value")}}));
@@ -1225,6 +1270,8 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
       if (node->state == NodeState::Dirty)
         out.set("reason", Json(std::string(dirtyReasonName(node->dirtyReason))));
       if (!node->warnings.items().empty()) out.set("warnings", node->warnings);
+      if (!node->unitConversions.items().empty())
+        out.set("unitConversions", node->unitConversions);
     }
     return jsonOk(std::move(out));
   }
@@ -1262,6 +1309,8 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
       // Additive advice (unit warnings). Absent when there is nothing to report, so a clean
       // card's DTO is byte-identical to what it was before warnings existed.
       if (!existing->warnings.items().empty()) out.set("warnings", existing->warnings);
+      if (!existing->unitConversions.items().empty())
+        out.set("unitConversions", existing->unitConversions);
       if (existing->state == NodeState::Error) {
         out.set("code", Json(existing->errorCode));
         out.set("params", existing->errorParams);
@@ -1310,6 +1359,8 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
       Json patched = Json::object({{"nodeId", Json(static_cast<int64_t>(id))},
                                    {"state", Json(std::string(node ? nodeName(node->state) : "dirty"))}});
       if (node && !node->warnings.items().empty()) patched.set("warnings", node->warnings);
+      if (node && !node->unitConversions.items().empty())
+        patched.set("unitConversions", node->unitConversions);
       return jsonOk(std::move(patched));
     }
 
@@ -1335,6 +1386,8 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
                                {"resultMatrixIds", std::move(ids)}});
       if (!node->extraOutputs.items().empty()) out.set("extraOutputs", node->extraOutputs);
       if (!node->warnings.items().empty()) out.set("warnings", node->warnings);
+      if (!node->unitConversions.items().empty())
+        out.set("unitConversions", node->unitConversions);
       if (node->state == NodeState::Error) {
         out.set("code", Json(node->errorCode));
         out.set("params", node->errorParams);
@@ -1383,11 +1436,15 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
         for (const Column& col : m.columns()) names.push_back(Matrix::label(col));
       });
       if (!found) return jsonError(404, "unknownMatrix");
-      const int64_t start = qint("start", 0);
-      int64_t count = qint("count", 500);
-      count = std::min<int64_t>(std::max<int64_t>(0, count), 5000);
+      int64_t start = 0;
+      int64_t count = 500;
+      if (!queryInt("start", 0, &start) || start < 0)
+        return jsonError(400, "invalidQuery", Json::object({{"parameter", Json("start")}}));
+      if (!queryInt("count", 500, &count) || count < 0)
+        return jsonError(400, "invalidQuery", Json::object({{"parameter", Json("count")}}));
+      count = std::min<int64_t>(count, 5000);
       std::vector<std::vector<double>> window;
-      const size_t rows = store_->window(node->resultMatrixId(), static_cast<size_t>(std::max<int64_t>(0, start)),
+      const size_t rows = store_->window(node->resultMatrixId(), static_cast<size_t>(start),
                                          static_cast<size_t>(count), &window);
       HttpResponse res;
       res.status = 200;
@@ -1398,8 +1455,12 @@ HttpResponse HttpServer::route(const HttpRequest& req) {
   }
 
   if (req.path == "/api/events") {
-    int64_t since = qint("since", 0);
-    int64_t timeout = qint("timeout", 25);
+    int64_t since = 0;
+    int64_t timeout = 25;
+    if (!queryInt("since", 0, &since) || since < 0)
+      return jsonError(400, "invalidQuery", Json::object({{"parameter", Json("since")}}));
+    if (!queryInt("timeout", 25, &timeout) || timeout < 0)
+      return jsonError(400, "invalidQuery", Json::object({{"parameter", Json("timeout")}}));
     auto events = bus_->wait(since, static_cast<int>(std::min(std::max(timeout, INT64_C(1)), INT64_C(60)) * 1000));
     Json arr = Json::array();
     for (const auto& e : events) {

@@ -173,6 +173,14 @@ bool decodeDcm2Frame(const std::string& frame, std::vector<Column>* columns, std
       col.data[r] = frameReadF64LE(base + static_cast<size_t>(r) * 8u);
     columns->push_back(std::move(col));
   }
+  const PositionNameCheck nameCheck = Matrix::normalizePositionNames(columns);
+  if (!nameCheck.ok) {
+    *err = "column " + std::to_string(nameCheck.column + 1) + " position name \"" +
+           nameCheck.name +
+           "\" is not a single identifier token";
+    columns->clear();
+    return false;
+  }
   return true;
 }
 
@@ -1516,6 +1524,7 @@ void NodeRegistry::failNodeLocked(int64_t nodeId, const std::string& code, Json 
   node.errorCode = code;
   node.errorParams = std::move(params);
   node.warnings = Json::array();
+  node.unitConversions = Json::array();
   // Drop the previous results: an erroring node must not keep serving the numbers from
   // its last successful run (audit finding: downstream cards read stale values and
   // still displayed state "done"). Script-card extra outputs are results too.
@@ -2058,6 +2067,7 @@ void NodeRegistry::evaluateNode(int64_t nodeId) {
   node.dirtyReason = DirtyReason::None;
   node.errorCode.clear();
   node.warnings = unitWarnings;
+  node.unitConversions = unitConversions;
   Json done = Json::object({{"nodeId", Json(nodeId)},
                             {"state", Json(std::string("done"))},
                             {"matrixId", Json(node.resultMatrixIds[0])}});
@@ -2192,6 +2202,7 @@ void NodeRegistry::markStaleLocked(int64_t nodeId, DirtyReason reason) {
   // Warnings describe the numbers this node published; with no numbers to describe they
   // would be advice about a result the user is no longer looking at.
   node.warnings = Json::array();
+  node.unitConversions = Json::array();
   // Drop the previous numbers. "dirty" must mean "the values stored here do not describe
   // the current inputs" — the same rule the error path already enforces, for the same
   // audit finding (downstream cards reading stale numbers while showing a live state).

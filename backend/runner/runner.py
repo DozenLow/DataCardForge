@@ -25,8 +25,8 @@ Exit codes::
     64  bad arguments / unreadable meta, ports.json or input frame
 
 Nothing is converted implicitly: only float64 data, integers within +-2**53,
-Python bool/int/float scalars, numeric lists/tuples and losslessly convertible
-pandas DataFrames with a ``RangeIndex`` are accepted.
+Python bool/int/float scalars, numeric lists/tuples and pandas DataFrames with
+a ``RangeIndex`` and float64 numeric columns are accepted.
 """
 
 from __future__ import annotations
@@ -389,10 +389,20 @@ def _coerce_dataframe(numpy, pandas, frame, name):
                     actual,
                 )
         elif kind == "f":
-            if itemsize > 8:
+            if itemsize == 8:
+                pass
+            elif itemsize > 8:
                 raise _InvalidOutput(
                     name,
                     f"column {label!r} has dtype {dtype}, wider than float64",
+                    actual,
+                )
+            else:
+                raise _InvalidOutput(
+                    name,
+                    f"column {label!r} has dtype {dtype}; only float64 is accepted "
+                    f"(float32 does not qualify) -- convert with .astype('float64') "
+                    f"explicitly",
                     actual,
                 )
         elif kind == "b":

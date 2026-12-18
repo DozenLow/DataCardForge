@@ -874,6 +874,19 @@ def test_dataframe_mock_accepts_float_and_small_int_columns():
 
 
 @case
+def test_dataframe_mock_rejects_float32_columns():
+    fake = _fake_pandas()
+    frame = _FakeDataFrame({"a": np.array([1.0, 2.0], dtype=np.float32)})
+    try:
+        runner._coerce_dataframe(np, fake, frame, "out")
+    except runner._InvalidOutput as exc:
+        assert "float32" in exc.reason, exc.reason
+        assert "float64" in exc.reason, exc.reason
+    else:
+        raise AssertionError("a float32 DataFrame column must be rejected")
+
+
+@case
 def test_dataframe_mock_custom_index_is_rejected_with_hint():
     fake = _fake_pandas()
     frame = _FakeDataFrame({"a": [1.0, 2.0]}, index=[10, 11])
@@ -928,6 +941,19 @@ if _pandas is not None:
         payload = _stderr_json(proc)
         assert payload["error"] == "invalidOutput", payload
         assert "reset_index(drop=True)" in payload["reason"], payload
+        _assert_no_output(out)
+
+    @case
+    def test_runner_dataframe_float32_is_rejected():
+        script = (
+            "import pandas as pd\n"
+            "out = pd.DataFrame({'alpha': pd.Series([1.0, 2.0], dtype='float32')})\n"
+        )
+        proc, _root, out = _execute(script, ["out"])
+        assert proc.returncode == 3, proc.stderr
+        payload = _stderr_json(proc)
+        assert payload["error"] == "invalidOutput", payload
+        assert "float32" in payload["reason"], payload
         _assert_no_output(out)
 
 
