@@ -1434,10 +1434,14 @@ bool NodeRegistry::cancelRun(int64_t nodeId) {
   }
   // The waiter polls the same flag, so a kill that loses this race still ends the run; the
   // direct signal is what makes /cancel immediate instead of "within one poll interval".
-  run->cancelRequested.store(true);
-  // A run queued for a process-lane slot waits on this flag too: wake it so /cancel ends
-  // a queued run without ever spawning the interpreter.
-  scriptLaneCv_.notify_all();
+  {
+    // A run queued for a process-lane slot waits on this flag too. Take the lane mutex before
+    // setting it so a waiter cannot check the predicate, then miss the notify that arrives
+    // before it actually sleeps — the classic lost wakeup.
+    std::lock_guard<std::mutex> lane(scriptLaneMu_);
+    run->cancelRequested.store(true);
+    scriptLaneCv_.notify_all();
+  }
   const int64_t pgid = run->pgid.load();
 #ifndef _WIN32
   if (pgid > 1) ::kill(static_cast<pid_t>(-pgid), SIGKILL);
