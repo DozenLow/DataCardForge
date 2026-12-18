@@ -226,6 +226,11 @@ describe('sniffDelimiter / parseCsv', () => {
   it('drops a trailing blank line', () => {
     expect(parseCsv('1,2\n', ',')).toEqual([['1', '2']]);
   });
+
+  it('keeps an interior blank line but still drops trailing ones', () => {
+    expect(parseCsv('1\n\n2\n', ',')).toEqual([['1'], [''], ['2']]);
+    expect(parseCsv('1\n\n', ',')).toEqual([['1']]);
+  });
 });
 
 describe('CsvLoader', () => {
@@ -259,6 +264,14 @@ describe('CsvLoader', () => {
     const mat = await new CsvLoader().load(makeFile('a.csv', '1;2;3\n4;5;6\n'));
     expect(mat.columnCount()).toBe(3);
     expect(mat.cell(1, 2)).toBe(6);
+  });
+
+  it('keeps an interior blank row as a missing value', async () => {
+    const mat = await new CsvLoader().load(makeFile('a.csv', '1\n\n2\n'));
+    expect(mat.rowCount()).toBe(3);
+    expect(mat.cell(0, 0)).toBe(1);
+    expect(mat.cell(1, 0)).toBeNaN();
+    expect(mat.cell(2, 0)).toBe(2);
   });
 });
 

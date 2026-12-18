@@ -123,8 +123,11 @@ export function parseCsv(text: string, delimiter: Delimiter): string[][] {
     rows.push(row);
   }
 
-  // Drop trailing blank lines produced by a final newline.
-  return rows.filter((r) => !(r.length === 1 && r[0].trim() === ''));
+  // Drop only trailing blank lines produced by a final newline. An interior blank line is a
+  // record (a one-field row), not padding; deleting it silently shifts every row after it.
+  let end = rows.length;
+  while (end > 0 && rows[end - 1].length === 1 && rows[end - 1][0].trim() === '') --end;
+  return rows.slice(0, end);
 }
 
 export class CsvLoader implements FileLoader {
