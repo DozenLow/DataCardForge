@@ -100,8 +100,7 @@ export function gridToMatrix(grid: string[][]): MatrixData {
       const fileRow = offending + 1 + (headerNames.length > 0 ? 1 : 0);
       const label = headerNames[c] || `Pos.${c + 1}`;
       throw new Error(
-        `Row ${fileRow}, column ${c + 1} ("${label}") mixes numeric and text values; ` +
-          'use blanks for missing values.',
+        `Row ${fileRow}, column ${c + 1} ("${label}") mixes numeric and text values.`,
       );
     }
 

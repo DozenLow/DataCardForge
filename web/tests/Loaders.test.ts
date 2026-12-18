@@ -263,7 +263,7 @@ describe('CsvLoader', () => {
   it('names the file row and column of the first mixed cell', async () => {
     await expect(
       new CsvLoader().load(makeFile('a.csv', 'x,y\n1,2\n3,control\n')),
-    ).rejects.toThrow(/Row 3, column 2 \("y"\) mixes numeric and text/);
+    ).rejects.toThrow(/^Row 3, column 2 \("y"\) mixes numeric and text values\.$/);
   });
 
   it('loads a semicolon separated file', async () => {
