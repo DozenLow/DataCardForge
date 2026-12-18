@@ -154,16 +154,24 @@ describe('virtual table horizontal scroll', () => {
     const root = roots.pop()!;
     const added: EventListener[] = [];
     const removed: EventListener[] = [];
-    const originalAdd = window.addEventListener;
-    const originalRemove = window.removeEventListener;
-    window.addEventListener = function (type, listener, options) {
-      if (type === 'mousemove') added.push(listener as EventListener);
-      return originalAdd.call(this, type, listener, options);
-    } as typeof window.addEventListener;
-    window.removeEventListener = function (type, listener, options) {
-      if (type === 'mousemove') removed.push(listener as EventListener);
-      return originalRemove.call(this, type, listener, options);
-    } as typeof window.removeEventListener;
+    const originalAdd = window.addEventListener.bind(window);
+    const originalRemove = window.removeEventListener.bind(window);
+    window.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (type === 'mousemove' && listener) added.push(listener as EventListener);
+      originalAdd(type, listener as EventListener, options);
+    }) as typeof window.addEventListener;
+    window.removeEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | EventListenerOptions,
+    ) => {
+      if (type === 'mousemove' && listener) removed.push(listener as EventListener);
+      originalRemove(type, listener as EventListener, options);
+    }) as typeof window.removeEventListener;
 
     try {
       await act(async () => {
