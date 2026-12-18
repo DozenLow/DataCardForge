@@ -22,6 +22,7 @@ import { useWorkspace } from '../src/ui/workspaceStore.ts';
 import type { ChartCardModel } from '../src/ui/types.ts';
 import { ChartCard } from '../src/ui/components/ChartCard.tsx';
 import type { ChartTypeId } from '../src/charts/chartTypes.ts';
+import type { ChartConfig } from '../src/charts/chartModel.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -144,6 +145,7 @@ async function mountChart(
   annotations: string[],
   columnIndexes: number[],
   chartType: ChartTypeId = 'line',
+  patch?: Partial<ChartConfig>,
 ): Promise<{ yAxisName: () => string | undefined; card: ChartCardModel }> {
   let matrixCardId = -1;
   await act(async () => {
@@ -169,6 +171,11 @@ async function mountChart(
       if (!seeded.has(index)) store().addChartSource(chartCardId, matrixId, index);
     }
   });
+  if (patch) {
+    await act(async () => {
+      store().setChartConfig(chartCardId, patch);
+    });
+  }
 
   const card = store().cards.find((entry) => entry.id === chartCardId) as ChartCardModel;
   // The chart must plot exactly the requested columns, or the assertion proves nothing.
@@ -251,5 +258,54 @@ describe('chart y-axis unit', () => {
     const { yAxisName } = await mountChart(['pressure_kpa'], [0]);
     expect(yAxisName()).toBe('Value (kPa)');
     expect(Object.keys(store().unitConfirmations)).toEqual([]);
+  });
+
+  it('keeps a saved display filter when its active mode is selected again', async () => {
+    const saved = {
+      mode: 'lowpass' as const,
+      cutoffHz: 25,
+      order: 4,
+      sampleRateHz: 1000,
+      overlayRaw: true,
+    };
+    const { card } = await mountChart(['signal'], [0], 'line', {
+      analysis: {
+        model: 'linear',
+        throughOrigin: false,
+        weighting: 'none',
+        initial: null,
+        lower: null,
+        upper: null,
+        confidence: 0.95,
+        bands: 'both',
+      },
+      displayFilter: saved,
+    });
+
+    const optionsButton = [...document.querySelectorAll('button')].find((entry) =>
+      entry.textContent?.includes('Axes'),
+    );
+    expect(optionsButton).toBeDefined();
+    await act(async () => {
+      optionsButton!.click();
+    });
+    await settle();
+
+    const label = [...document.querySelectorAll('label')].find((entry) =>
+      entry.textContent?.includes('Display filter'),
+    );
+    const select = label?.querySelector<HTMLSelectElement>('select');
+    expect(select).toBeDefined();
+    expect(select!.value).toBe('lowpass');
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(select, 'lowpass');
+      select!.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await settle();
+
+    const current = store().cards.find((entry) => entry.id === card.id) as ChartCardModel;
+    expect(current.config.displayFilter).toEqual(saved);
   });
 });

@@ -1580,11 +1580,14 @@ export function ChartCard({
                                 className="card__control"
                                 value={card.config.displayFilter?.mode ?? 'none'}
                                 onChange={(event) => {
-                                  if (event.target.value === 'none') {
+                                  const mode = event.target.value as 'none' | 'lowpass' | 'detrend';
+                                  // Re-selecting the active mode must not replace the saved
+                                  // cutoff/sample rate with the defaults.
+                                  if (mode === (card.config.displayFilter?.mode ?? 'none')) return;
+                                  if (mode === 'none') {
                                     setChartConfig(card.id, { displayFilter: null });
                                     return;
                                   }
-                                  const mode = event.target.value as 'lowpass' | 'detrend';
                                   setFilterCutoff('10');
                                   setFilterSampleRate('');
                                   setChartConfig(card.id, {
